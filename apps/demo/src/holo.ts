@@ -1,0 +1,178 @@
+import { Holokit, type InputSource } from 'holokit'
+import { createHologram, createStage, glow, handOverlay } from 'holokit/three'
+import { MockSource, makeFrame, makeHand } from 'holokit/testing'
+import {
+  AmbientLight,
+  Color,
+  Fog,
+  GridHelper,
+  IcosahedronGeometry,
+  PerspectiveCamera,
+  Scene,
+  TorusGeometry,
+  TorusKnotGeometry,
+  WebGLRenderer,
+  type Object3D,
+} from 'three'
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
+const canvas = $<HTMLCanvasElement>('gl')
+const cam = $<HTMLVideoElement>('cam')
+const statusEl = $('status')
+const chipsEl = $('chips')
+const targetEl = $('target')
+
+// ── three.js scene (nothing holokit-specific here) ───────────────────────────
+const renderer = new WebGLRenderer({ canvas, antialias: true })
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+const scene = new Scene()
+scene.background = new Color(0x02050a)
+scene.fog = new Fog(0x02050a, 8, 22)
+scene.add(new AmbientLight(0xffffff, 0.5))
+
+const camera = new PerspectiveCamera(50, 1, 0.1, 100)
+camera.position.set(0, 0, 5)
+
+const floor = new GridHelper(24, 48, 0x12506a, 0x0a2233)
+floor.position.y = -2.4
+scene.add(floor)
+
+interface Item {
+  name: string
+  object: Object3D
+  glow: number
+  homeX: number
+}
+
+const items: Item[] = [
+  { name: 'knot', color: 0x22d3ee, x: -2.4, geometry: new TorusKnotGeometry(0.7, 0.23, 200, 28), edgeAngle: 12 },
+  { name: 'icosahedron', color: 0xe879f9, x: 0, geometry: new IcosahedronGeometry(0.95, 1), edgeAngle: 1 },
+  { name: 'torus', color: 0xfbbf24, x: 2.4, geometry: new TorusGeometry(0.75, 0.28, 24, 64), edgeAngle: 20 },
+].map(({ name, color, x, geometry, edgeAngle }) => {
+  const object = createHologram(geometry, { color, edgeAngle })
+  object.position.x = x
+  scene.add(object)
+  return { name, object, glow: 0, homeX: x }
+})
+const byObject = new Map(items.map((i) => [i.object, i]))
+
+function resize() {
+  const w = window.innerWidth
+  const h = window.innerHeight
+  renderer.setSize(w, h, false)
+  camera.aspect = w / h
+  camera.updateProjectionMatrix()
+}
+window.addEventListener('resize', resize)
+resize()
+
+// Highlight goal per object: 0 idle, 0.5 hovered, 1 held. Eased so it fades instead of popping.
+const goals = new Map<Object3D, number>()
+renderer.setAnimationLoop(() => {
+  for (const item of items) {
+    const goal = goals.get(item.object) ?? 0
+    item.glow += (goal - item.glow) * 0.2
+    glow(item.object, item.glow)
+    if (goal === 0) item.object.rotation.y += 0.004 // idle spin
+  }
+  renderer.render(scene, camera)
+})
+
+// ── holokit: the whole integration ───────────────────────────────────────────
+let kit: Holokit | null = null
+
+async function begin(source?: InputSource) {
+  $<HTMLButtonElement>('startCam').disabled = true
+  $<HTMLButtonElement>('startMock').disabled = true
+  statusEl.classList.remove('err')
+  statusEl.textContent = source ? 'Starting…' : 'Loading model and requesting camera…'
+  try {
+    kit = await Holokit.start({
+      ...(source ? { source } : { video: cam }),
+      presets: { scale: { aspect: () => camera.aspect } }, // hands map onto the full viewport
+    })
+  } catch (err) {
+    statusEl.classList.add('err')
+    statusEl.textContent = `Could not start: ${err instanceof Error ? err.message : String(err)}`
+    $<HTMLButtonElement>('startCam').disabled = false
+    $<HTMLButtonElement>('startMock').disabled = false
+    return
+  }
+  $('start').hidden = true
+  if (!source) cam.classList.add('on')
+
+  // Gestures act on the object under the hand, and stay locked to it until released.
+  const stage = createStage(kit, { camera, minScale: 0.4, maxScale: 3 })
+  for (const item of items) stage.add(item.object)
+  handOverlay(kit, scene, { camera, depth: 3 })
+
+  const refresh = () => {
+    goals.clear()
+    if (stage.hovered) goals.set(stage.hovered, 0.5)
+    for (const o of stage.selected) goals.set(o, 1)
+    const focus = [...stage.selected][0] ?? stage.hovered
+    targetEl.textContent = focus ? `${stage.selected.size ? 'holding' : 'over'} ${byObject.get(focus)?.name}` : 'none'
+  }
+  stage.on('hover', refresh)
+  stage.on('select', refresh)
+  stage.on('release', refresh)
+
+  kit.on('point:start', () => {
+    for (const item of items) {
+      item.object.position.set(item.homeX, 0, 0)
+      item.object.rotation.set(0, 0, 0)
+      item.object.scale.setScalar(1)
+    }
+  })
+
+  // Preset toggles: the same API a developer would use to opt out of a behavior.
+  document.querySelectorAll<HTMLInputElement>('input[data-preset]').forEach((box) => {
+    const apply = () => (box.checked ? kit!.enable(box.dataset.preset!) : kit!.disable(box.dataset.preset!))
+    box.addEventListener('change', apply)
+    apply()
+  })
+
+  // HUD: which gestures are active right now.
+  const chips = new Map<string, HTMLElement>()
+  for (const name of ['pinch', 'fist', 'open', 'point']) {
+    const el = document.createElement('span')
+    el.className = 'chip'
+    el.textContent = name
+    chipsEl.append(el)
+    chips.set(name, el)
+  }
+  kit.onFrame(() => {
+    for (const [name, el] of chips) el.classList.toggle('on', kit!.isActive(name))
+  })
+}
+
+$('startCam').addEventListener('click', () => void begin())
+
+$('startMock').addEventListener('click', () => {
+  const source = new MockSource()
+  void begin(source).then(() => {
+    // Scripted hands working through the three objects so every interaction fires without a
+    // camera. At the default camera, the objects sit near image x = 0.2 / 0.5 / 0.8.
+    let t = 0
+    setInterval(() => {
+      const phase = Math.floor(t / 2500) % 5
+      const aim = [0.2, 0.5, 0.8][Math.floor(t / 12500) % 3]!
+      const base = aim - 0.435 // the synthetic hand's pinch point sits near x = 0.435
+      const sway = Math.sin(t / 350) * 0.04
+      if (phase === 0) source.push(makeFrame(t, makeHand('open', { dx: base })))
+      else if (phase === 1) source.push(makeFrame(t, makeHand('pinch', { dx: base + sway, dy: sway })))
+      else if (phase === 2) source.push(makeFrame(t, makeHand('fist', { dx: base - 0.02 + sway })))
+      else if (phase === 3) {
+        const spread = 0.12 + Math.sin(t / 400) * 0.05
+        source.push(
+          makeFrame(
+            t,
+            makeHand('pinch', { handedness: 'Left', dx: base - spread }),
+            makeHand('pinch', { handedness: 'Right', dx: base + spread }),
+          ),
+        )
+      } else source.push(makeFrame(t, makeHand('point')))
+      t += 33
+    }, 33)
+  })
+})

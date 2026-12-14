@@ -1,0 +1,33 @@
+import { LM, type Handedness, type Hand } from '../types'
+import type { Vec2 } from './types'
+
+export const HANDS: Handedness[] = ['Left', 'Right']
+
+/** Midpoint of thumb tip and index tip: where a pinch "holds" the object. */
+export function pinchPoint(hand: Hand): Vec2 {
+  const a = hand.landmarks[LM.THUMB_TIP]!
+  const b = hand.landmarks[LM.INDEX_TIP]!
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+}
+
+/** Center of the palm: stable while the fingers curl into a fist. */
+export function palmCenter(hand: Hand): Vec2 {
+  const ids = [LM.WRIST, LM.INDEX_MCP, LM.MIDDLE_MCP, LM.RING_MCP, LM.PINKY_MCP]
+  let x = 0
+  let y = 0
+  for (const i of ids) {
+    x += hand.landmarks[i]!.x
+    y += hand.landmarks[i]!.y
+  }
+  return { x: x / ids.length, y: y / ids.length }
+}
+
+export const sub = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x - b.x, y: a.y - b.y })
+export const mid = (a: Vec2, b: Vec2): Vec2 => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+
+/** Wrap an angle difference into [-PI, PI]. */
+export function wrapAngle(a: number): number {
+  while (a > Math.PI) a -= Math.PI * 2
+  while (a < -Math.PI) a += Math.PI * 2
+  return a
+}

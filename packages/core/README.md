@@ -1,0 +1,206 @@
+# holokit
+
+Control 3D objects with your hands, in a few lines. Webcam hand tracking (MediaPipe) → stable gestures → ready-made interactions → your scene. Everything has a sensible default and everything can be overridden.
+
+```ts
+import { Holokit } from 'holokit'
+import { control, createHologram, handOverlay } from 'holokit/three'
+
+const kit = await Holokit.start({ video: document.querySelector('video')! })
+
+control(kit, hologram, { camera })   // pinch-drag moves, fist-drag rotates, two-hand pinch scales + rolls
+handOverlay(kit, scene, { camera })  // glowing hand skeleton
+```
+
+That's the whole integration. Hand tracking runs fully in the browser; video never leaves the page. Using React Three Fiber? See [React Three Fiber](#react-three-fiber-holokitr3f).
+
+## Install
+
+```sh
+npm install holokit
+npm install three        # only if you use holokit/three or holokit/r3f
+npm install react @react-three/fiber   # only if you use holokit/r3f
+```
+
+Requires a browser with `getUserMedia` and WebGL, served over **HTTPS or `localhost`** (browsers block camera access otherwise). The MediaPipe WASM runtime and hand model (~10 MB) load from a CDN on first start; see [Self-hosting the model](#self-hosting-the-model).
+
+## Defaults
+
+| Interaction | Gesture | Event | What it reports |
+| --- | --- | --- | --- |
+| `grab` | one-hand **pinch** + drag | `grab:start/update/end` | position, delta, total (normalized 0–1, x right, y down) |
+| `rotate` | one-hand **fist** + drag | `rotate:start/update/end` | yaw/pitch delta + total, radians |
+| `scale` | **two-hand pinch** | `scale:start/update/end` | scale ratio, roll (radians), center + center delta, both pinch points |
+
+Underneath sit four raw gestures: `pinch`, `fist`, `open`, `point`, each emitting `<gesture>:start`, `:update`, `:end`.
+
+With one pinching hand you grab; add the second pinching hand and it switches to scale; release one and it returns to grab. Interactions hold through brief tracking dropouts.
+
+## Override anything
+
+Three layers, use whichever fits:
+
+**1. Listen to raw gestures and do your own thing**
+
+```ts
+kit.on('pinch:start', (e) => console.log(e.handedness, 'pinched'))
+kit.on('fist:end', () => reset())
+kit.on('*', (e) => log(e))                 // every gesture and interaction event
+```
+
+**2. Turn presets off, or tune them**
+
+```ts
+await Holokit.start({ video, presets: false })                          // no built-in interactions
+await Holokit.start({ video, presets: { rotate: false } })              // everything but rotate
+await Holokit.start({ video, presets: { rotate: { gain: Math.PI } } })  // slower rotation
+
+kit.disable('grab')   // at runtime; also works on gestures: kit.disable('fist')
+kit.enable('grab')
+```
+
+**3. Define or replace gestures**
+
+```ts
+// Confidence 0..1 from the 21 landmarks (indices in `LM`). Hysteresis + debounce are built in.
+kit.gesture('gun', (hand) => /* ... */ 0, { enter: 0.8, exit: 0.5, minHoldMs: 100 })
+
+kit.gesture('pinch', myBetterPinch)   // reusing a built-in name replaces it
+```
+
+**4. Write a plugin** (the built-in presets are plugins on this same API)
+
+```ts
+kit.use({
+  name: 'swipe',
+  install(kit) {
+    return kit.onFrame((frame) => { /* ... */ kit.emit('swipe:update', { dir: 'left' }) })  // return cleanup
+  },
+})
+```
+
+A plugin with the same name as a preset replaces it. Don't name custom gestures `grab`, `rotate` or `scale`.
+
+## three.js adapter (`holokit/three`)
+
+| | |
+| --- | --- |
+| `createStage(kit, { camera, pickRadius, hover })` | **Several objects, hit-tested.** Gestures act on the object under the hand. See [Multiple objects](#multiple-objects-hit-testing). |
+| `control(kit, object, { camera, translate, rotate, scale, roll, minScale, maxScale })` | One object that responds wherever the hands are. Returns `{ dispose() }`. |
+| `handOverlay(kit, scene, { camera, depth, color })` | Draws the tracked hands in 3D. |
+| `createHologram(geometry, { color })` / `hologramMaterial()` | Fresnel + scanline hologram look. `glow(hologram, 0..1)` brightens it for hover/selected feedback. |
+| `screenToWorld(camera, nx, ny, depth)` | Map a normalized hand position onto the plane `depth` units in front of the camera. |
+
+### Multiple objects (hit-testing)
+
+```ts
+import { createStage, glow } from 'holokit/three'
+
+const stage = createStage(kit, { camera })
+stage.add(cube).add(sphere, { rotate: false })        // per-object options
+
+stage.on('hover',   ({ object }) => /* object under the hand, or null */ highlight(object))
+stage.on('select',  ({ object, interaction }) => glow(object, 1))   // 'grab' | 'rotate' | 'scale'
+stage.on('release', ({ object }) => glow(object, 0))
+stage.hovered   // object under a hand while nothing is held
+stage.selected  // Set of objects currently held
+```
+
+- A gesture acts on the object under the hand **when it starts**, and stays locked to it until released, even if the hand slides over another object.
+- The **nearest** object wins when several overlap. Registered groups are hit-tested through their child meshes; invisible objects are ignored.
+- `pickRadius` (default `0.03` of the image width) is a forgiving "fat pointer": if the exact point misses, a ring around it is tested, so shaky hands and objects with holes still work. Use `0` for exact picking.
+- Pinch-drag and hover test at the pinch point (thumb/index midpoint), fist-drag at the palm center. Two-hand scale tests between the hands, then under either hand.
+- `stage.remove(obj)` / `stage.dispose()` release anything held. `hover: false` skips the per-frame hover raycast.
+- A stage and `control()` can coexist, but don't register the same object with both.
+
+### Coordinates
+
+Hand coordinates map onto the **entire viewport**. Pass `presets: { scale: { aspect: () => camera.aspect } }` so two-hand roll/scale are geometrically correct. `control` assumes an unrotated parent chain.
+
+Using another renderer? `holokit` core has no three.js dependency: the events carry normalized deltas you can apply to anything (DOM, canvas, Babylon).
+
+## React Three Fiber (`holokit/r3f`)
+
+```tsx
+import { Canvas } from '@react-three/fiber'
+import { HolokitProvider, Stage, Interactive, Hologram, HandOverlay, useGesture } from 'holokit/r3f'
+
+function App() {
+  const video = useRef<HTMLVideoElement>(null)
+  return (
+    <HolokitProvider video={video}>            {/* outside <Canvas>: starts the camera */}
+      <Canvas camera={{ position: [0, 0, 5], fov: 50 }}>
+        <Stage>                                {/* hit-testing for everything inside */}
+          <Interactive position={[-1.5, 0, 0]} glow>
+            <Hologram geometry={knot} color="#22d3ee" />
+          </Interactive>
+          <Interactive position={[1.5, 0, 0]} glow gestures={{ rotate: false }}>
+            <mesh>...</mesh>                   {/* any meshes work */}
+          </Interactive>
+        </Stage>
+        <HandOverlay />
+      </Canvas>
+      <video ref={video} hidden />
+    </HolokitProvider>
+  )
+}
+
+useGesture('fist:start', () => reset())        // any component under the provider
+```
+
+| | |
+| --- | --- |
+| `<HolokitProvider video source enabled onReady onError {...options}>` | Starts tracking and shares it. Takes every `Holokit.start` option (`presets`, `smoothing`, `camera`...). Put it **outside** `<Canvas>`. `enabled={false}` waits (e.g. for a Start button, so the camera prompt is user-initiated). Options are read when tracking starts; change `key` or toggle `enabled` to apply new ones. |
+| `useHolokit()` / `useHolokitStatus()` | The `Holokit` instance (`null` while starting) / `{ status: 'idle' \| 'starting' \| 'ready' \| 'error', error }` for loading and permission UI. |
+| `useGesture(event, cb)` | Subscribe to any gesture or interaction event (`'pinch:start'`, `'grab:update'`, `'*'`). Typed like `kit.on`; `cb` may close over fresh state. |
+| `<Stage {...StageOptions}>` | Inside `<Canvas>`. Creates the hit-testing stage (`pickRadius`, `hover`, default `minScale`/`maxScale`...). Also keeps two-hand scale/roll aware of the viewport aspect ratio, so you don't pass `aspect`. |
+| `<Interactive glow gestures onHoverChange onSelect onRelease {...groupProps}>` | A `<group>` that responds to gestures under the hand. `gestures` takes the per-object options (`{ translate, rotate, scale, roll, minScale, maxScale }`); it is one prop because `scale` already means the group's scale. `glow` brightens `<Hologram>`s on hover/held. The ref is the group. |
+| `<Hologram geometry color edgeAngle ...>` | The hologram look for any geometry. |
+| `<HandOverlay depth color>` | Glowing 3D hands. |
+| `useStage()` | The underlying `Stage` (`hovered`, `selected`, `on(...)`), for custom behavior. |
+
+Works under `<React.StrictMode>`: the camera is opened once. `onHoverChange` follows `stage.hovered`: hover only applies while nothing is held, so it ends when a gesture grabs the object and returns on release if the hand is still over it.
+
+## Testing without a camera
+
+```ts
+import { Holokit } from 'holokit'
+import { MockSource, makeFrame, makeHand } from 'holokit/testing'
+
+const source = new MockSource()
+const kit = await Holokit.start({ source, smoothing: false })
+source.push(makeFrame(0, makeHand('pinch')))     // poses: open | fist | pinch | point
+```
+
+## Options
+
+```ts
+Holokit.start({
+  video,                                  // <video> to attach the webcam to (optional)
+  camera: { mirror: true, numHands: 2, wasmPath, modelPath, minConfidence: 0.5 },
+  source,                                 // custom InputSource (mock, recording...), replaces the camera
+  smoothing: { minCutoff: 1.2, beta: 12 }, // One Euro filter, or false
+  builtins: true,                         // pinch/fist/open/point
+  presets: true,                          // grab/rotate/scale, or false, or per-preset options
+  plugins: [],
+  lostGraceMs: 150,                       // keep gestures alive through tracking dropouts
+})
+```
+
+Handedness is the user's physical hand (`'Left'` / `'Right'`). Coordinates are mirrored to match a selfie-style display.
+
+## Self-hosting the model
+
+By default the WASM runtime loads from jsDelivr and the model from Google's storage. To serve them yourself, copy `node_modules/@mediapipe/tasks-vision/wasm` and the [hand_landmarker.task](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) model to your host and pass `camera: { wasmPath, modelPath }`.
+
+## Known limits
+
+- Tracks at most one hand per label: two detections with the same handedness collapse into one.
+- An "OK sign" pinch can also register partly as `open`; disambiguate in your handler or redefine a gesture.
+- Thresholds are tuned for a front webcam at arm's length; use `camera: { minConfidence }` and `kit.gesture(...)` to adapt.
+- Hit-testing raycasts against meshes only (not lines or points), and uses the camera you pass in; it assumes the scene is rendered full-viewport.
+- Not yet: a gesture recorder for custom poses (planned).
+
+## License
+
+MIT

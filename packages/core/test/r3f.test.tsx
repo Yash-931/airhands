@@ -1,0 +1,270 @@
+import ReactThreeTestRenderer from '@react-three/test-renderer'
+import { StrictMode, createRef, type ReactElement } from 'react'
+import { BoxGeometry, Group, type Mesh, type Scene, type ShaderMaterial } from 'three'
+import { describe, expect, it, vi } from 'vitest'
+import { pinchPoint, type Holokit, type Vec2 } from '../src'
+import { HandOverlay, Hologram, HolokitProvider, Interactive, Stage, useGesture, useHolokit, useHolokitStatus } from '../src/r3f'
+import { MockSource, makeFrame, makeHand, type Pose } from '../src/testing'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+const { act } = ReactThreeTestRenderer
+
+class CountingSource extends MockSource {
+  starts = 0
+  stops = 0
+  override async start() {
+    this.starts++
+    return super.start()
+  }
+  override stop() {
+    this.stops++
+    super.stop()
+  }
+}
+
+function at(p: Vec2, pose: Pose = 'pinch') {
+  const base = pinchPoint(makeHand(pose))
+  return makeHand(pose, { dx: p.x - base.x, dy: p.y - base.y })
+}
+const CENTER = { x: 0.5, y: 0.5 } // the default camera looks straight at the origin
+
+const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 15))))
+
+const box = new BoxGeometry(1, 1, 1)
+const providerProps = { smoothing: false as const, presets: { rotate: { gain: 1 } } }
+
+async function mount(tree: (source: CountingSource) => ReactElement) {
+  const source = new CountingSource()
+  const renderer = await ReactThreeTestRenderer.create(tree(source))
+  await settle()
+  let t = 0
+  const push = (...hands: ReturnType<typeof makeHand>[]) => source.push(makeFrame((t += 16), ...hands))
+  return { renderer, source, push }
+}
+
+describe('<HolokitProvider>', () => {
+  it('starts tracking, exposes the kit and status, and stops on unmount', async () => {
+    let kit: Holokit | null = null
+    let status = ''
+    function Probe() {
+      kit = useHolokit()
+      status = useHolokitStatus().status
+      return null
+    }
+    const { renderer, source } = await mount((s) => (
+      <HolokitProvider source={s} {...providerProps}>
+        <Probe />
+      </HolokitProvider>
+    ))
+    expect(kit).not.toBeNull()
+    expect(status).toBe('ready')
+    expect(source.starts).toBe(1)
+
+    await renderer.unmount()
+    expect(source.stops).toBe(1)
+  })
+
+  it('opens the source once under React StrictMode (double mount)', async () => {
+    const { source } = await mount((s) => (
+      <StrictMode>
+        <HolokitProvider source={s} {...providerProps} />
+      </StrictMode>
+    ))
+    expect(source.starts).toBe(1)
+  })
+
+  it('does nothing until enabled, then starts', async () => {
+    const source = new CountingSource()
+    const tree = (enabled: boolean) => <HolokitProvider source={source} enabled={enabled} {...providerProps} />
+    const renderer = await ReactThreeTestRenderer.create(tree(false))
+    await settle()
+    expect(source.starts).toBe(0)
+    await renderer.update(tree(true))
+    await settle()
+    expect(source.starts).toBe(1)
+  })
+
+  it('reports start failures through status, error and onError', async () => {
+    class Broken extends MockSource {
+      override async start(): Promise<void> {
+        throw new Error('no camera')
+      }
+    }
+    const onError = vi.fn()
+    let seen = { status: '', message: '' }
+    function Probe() {
+      const s = useHolokitStatus()
+      seen = { status: s.status, message: s.error?.message ?? '' }
+      return null
+    }
+    await ReactThreeTestRenderer.create(
+      <HolokitProvider source={new Broken()} onError={onError} {...providerProps}>
+        <Probe />
+      </HolokitProvider>,
+    )
+    await settle()
+    expect(seen).toEqual({ status: 'error', message: 'no camera' })
+    expect(onError).toHaveBeenCalledOnce()
+  })
+
+  it('hooks give a clear error outside the provider', async () => {
+    function Bad() {
+      useHolokit()
+      return null
+    }
+    await expect(ReactThreeTestRenderer.create(<Bad />)).rejects.toThrow(/HolokitProvider/)
+  })
+})
+
+describe('useGesture', () => {
+  it('delivers events and always calls the latest callback', async () => {
+    const calls: string[] = []
+    function Probe({ tag }: { tag: string }) {
+      useGesture('pinch:start', () => calls.push(tag))
+      return null
+    }
+    const tree = (tag: string, s: MockSource) => (
+      <HolokitProvider source={s} {...providerProps}>
+        <Probe tag={tag} />
+      </HolokitProvider>
+    )
+    const { renderer, source, push } = await mount((s) => tree('first', s))
+    await renderer.update(tree('second', source))
+    push(at(CENTER))
+    expect(calls).toEqual(['second'])
+  })
+})
+
+describe('<Stage> and <Interactive>', () => {
+  const scene = (ref: React.Ref<Group>, extra: Record<string, unknown> = {}) => (s: MockSource) => (
+    <HolokitProvider source={s} {...providerProps}>
+      <Stage>
+        <Interactive ref={ref} {...extra}>
+          <mesh geometry={box} />
+        </Interactive>
+      </Stage>
+    </HolokitProvider>
+  )
+
+  it('moves an Interactive group when it is pinch-dragged under the hand', async () => {
+    const ref = createRef<Group>()
+    const { push } = await mount(scene(ref))
+    push(at(CENTER))
+    push(at({ x: 0.6, y: 0.5 }))
+    expect(ref.current!.position.x).toBeGreaterThan(0.1)
+    expect(ref.current!.position.y).toBeCloseTo(0, 5)
+  })
+
+  it('ignores a pinch that starts over empty space', async () => {
+    const ref = createRef<Group>()
+    const { push } = await mount(scene(ref))
+    push(at({ x: 0.05, y: 0.05 }))
+    push(at({ x: 0.5, y: 0.5 }))
+    expect(ref.current!.position.x).toBe(0)
+  })
+
+  it('gestures prop restricts what may happen to the object', async () => {
+    const ref = createRef<Group>()
+    const { push } = await mount(scene(ref, { gestures: { translate: false } }))
+    push(at(CENTER))
+    push(at({ x: 0.6, y: 0.5 }))
+    expect(ref.current!.position.x).toBe(0)
+  })
+
+  it('does not clobber the group scale prop (it is the object scale, not a permission)', async () => {
+    const ref = createRef<Group>()
+    await mount(scene(ref, { scale: 2 }))
+    expect(ref.current!.scale.x).toBe(2)
+  })
+
+  it('fires onHoverChange, onSelect and onRelease', async () => {
+    const log: string[] = []
+    const ref = createRef<Group>()
+    const { push } = await mount(
+      scene(ref, {
+        onHoverChange: (h: boolean) => log.push(`hover ${h}`),
+        onSelect: (i: string) => log.push(`select ${i}`),
+        onRelease: (i: string) => log.push(`release ${i}`),
+      }),
+    )
+    push(at(CENTER, 'open'))
+    push(at(CENTER)) // pinch: grab
+    push(at(CENTER, 'open')) // let go
+    push(at({ x: 0.05, y: 0.05 }, 'open')) // hand leaves
+    // Hover only applies while nothing is held, so grabbing ends the hover (as in the core stage);
+    // it comes back after release if the hand is still over the object.
+    expect(log).toEqual(['hover true', 'hover false', 'select grab', 'release grab', 'hover true', 'hover false'])
+  })
+
+  it('removes the object from the stage on unmount', async () => {
+    const ref = createRef<Group>()
+    const source = new CountingSource()
+    const tree = (show: boolean) => (
+      <HolokitProvider source={source} {...providerProps}>
+        <Stage>{show && <Interactive ref={ref}><mesh geometry={box} /></Interactive>}</Stage>
+      </HolokitProvider>
+    )
+    const renderer = await ReactThreeTestRenderer.create(tree(true))
+    await settle()
+    const group = ref.current!
+    await renderer.update(tree(false))
+    source.push(makeFrame(0, at(CENTER)))
+    source.push(makeFrame(16, at({ x: 0.6, y: 0.5 })))
+    expect(group.position.x).toBe(0)
+  })
+
+  it('glow prop eases a hologram toward highlighted on hover and held', async () => {
+    const ref = createRef<Group>()
+    const { renderer, push } = await mount((s) => (
+      <HolokitProvider source={s} {...providerProps}>
+        <Stage>
+          <Interactive ref={ref} glow>
+            <Hologram geometry={box} />
+          </Interactive>
+        </Stage>
+      </HolokitProvider>
+    ))
+    const uGlow = () => {
+      const mesh = ref.current!.children[0]!.children[0] as Mesh
+      return (mesh.material as ShaderMaterial).uniforms.uGlow!.value as number
+    }
+    expect(uGlow()).toBe(0)
+
+    push(at(CENTER, 'open'))
+    await renderer.advanceFrames(30, 0.016)
+    const hovered = uGlow()
+    expect(hovered).toBeGreaterThan(0.3)
+    expect(hovered).toBeLessThanOrEqual(0.5 + 1e-6)
+
+    push(at(CENTER)) // held
+    await renderer.advanceFrames(30, 0.016)
+    expect(uGlow()).toBeGreaterThan(0.8)
+
+    push(at({ x: 0.05, y: 0.05 }, 'open')) // away
+    await renderer.advanceFrames(60, 0.016)
+    expect(uGlow()).toBeLessThan(0.05)
+  })
+
+  it('<Stage> throws a clear error outside the provider', async () => {
+    await expect(ReactThreeTestRenderer.create(<Stage />)).rejects.toThrow(/HolokitProvider/)
+  })
+})
+
+describe('<HandOverlay>', () => {
+  it('adds a hand overlay to the scene and removes it on unmount', async () => {
+    const { renderer, push } = await mount((s) => (
+      <HolokitProvider source={s} {...providerProps}>
+        <HandOverlay depth={3} />
+      </HolokitProvider>
+    ))
+    // The overlay is added imperatively, so look at the real three.js scene, not the React tree.
+    const three = renderer.scene.instance as Scene
+    const overlays = () => three.children.filter((c) => c.renderOrder === 999) as Group[]
+    expect(overlays()).toHaveLength(1)
+    push(at(CENTER, 'open'))
+    expect(overlays()[0]!.children).toHaveLength(1)
+
+    await renderer.unmount()
+    expect(overlays()).toHaveLength(0)
+  })
+})

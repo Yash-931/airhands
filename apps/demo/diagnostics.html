@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>holokit demo</title>
+    <style>
+      :root { color-scheme: dark; --cyan: #22d3ee; --dim: #64748b; }
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: #05080d; color: #cbd5e1; }
+      main { display: grid; grid-template-columns: minmax(320px, 640px) 320px; gap: 20px; padding: 20px; justify-content: center; }
+      h1 { grid-column: 1 / -1; margin: 0; font-size: 16px; color: var(--cyan); letter-spacing: .08em; }
+      h1 small { color: var(--dim); font-weight: normal; letter-spacing: 0; margin-left: 8px; }
+      .stage { position: relative; aspect-ratio: 4 / 3; background: #0b1220; border: 1px solid #12324a; border-radius: 8px; overflow: hidden; }
+      video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); opacity: .55; }
+      canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+      .overlay { position: absolute; inset: 0; display: grid; place-items: center; gap: 10px; align-content: center; background: rgba(5, 8, 13, .8); }
+      .overlay[hidden] { display: none; }
+      button { font: inherit; color: var(--cyan); background: transparent; border: 1px solid var(--cyan); border-radius: 6px; padding: 8px 16px; cursor: pointer; }
+      button:hover { background: rgba(34, 211, 238, .12); }
+      button.ghost { color: var(--dim); border-color: #1e293b; }
+      #status { color: var(--dim); max-width: 80%; text-align: center; }
+      #status.err { color: #f87171; }
+      aside { display: flex; flex-direction: column; gap: 16px; }
+      section { border: 1px solid #12324a; border-radius: 8px; padding: 12px; background: #0b1220; }
+      h2 { margin: 0 0 8px; font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .1em; font-weight: normal; }
+      .hand + .hand { margin-top: 10px; }
+      .hand-title { color: var(--cyan); margin-bottom: 4px; }
+      .row { display: grid; grid-template-columns: 52px 1fr 36px; align-items: center; gap: 8px; margin: 3px 0; }
+      .bar { position: relative; height: 8px; background: #111c2c; border-radius: 4px; }
+      .bar i { position: absolute; inset: 0 auto 0 0; background: #1e5a6e; border-radius: 4px; }
+      .bar b { position: absolute; top: -2px; bottom: -2px; width: 1px; background: #475569; }
+      .row.on .bar i { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+      .row.on .name { color: var(--cyan); }
+      .num { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+      #log { height: 180px; overflow: auto; font-size: 12px; color: var(--dim); }
+      #log div.start { color: #4ade80; } #log div.end { color: #f87171; }
+      .empty { color: var(--dim); }
+      .world { position: absolute; inset: 0; perspective: 700px; pointer-events: none; display: grid; place-items: center; }
+      #obj { position: relative; width: 110px; height: 110px; transform-style: preserve-3d; }
+      #obj div { position: absolute; inset: 0; border: 1px solid var(--cyan); background: rgba(34, 211, 238, .07); box-shadow: 0 0 14px rgba(34, 211, 238, .35), inset 0 0 14px rgba(34, 211, 238, .2); }
+      #obj .f { transform: translateZ(55px); } #obj .b { transform: rotateY(180deg) translateZ(55px); }
+      #obj .r { transform: rotateY(90deg) translateZ(55px); } #obj .l { transform: rotateY(-90deg) translateZ(55px); }
+      #obj .t { transform: rotateX(90deg) translateZ(55px); } #obj .m { transform: rotateX(-90deg) translateZ(55px); }
+      .hint { position: absolute; left: 10px; bottom: 8px; font-size: 11px; color: var(--dim); }
+      .hint b { color: var(--cyan); font-weight: normal; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>HOLOKIT<small>diagnostics: tracking, gestures, threshold tuning</small></h1>
+      <div class="stage">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <div class="world"><div id="obj"><div class="f"></div><div class="b"></div><div class="r"></div><div class="l"></div><div class="t"></div><div class="m"></div></div></div>
+        <div class="hint"><b>pinch</b> drag move · <b>fist</b> drag rotate · <b>two-hand pinch</b> scale/roll · <b>point</b> reset</div>
+        <div class="overlay" id="start">
+          <button id="startCam">Start camera</button>
+          <button id="startMock" class="ghost">Run without camera (synthetic hand)</button>
+          <div id="status">Loads the MediaPipe model (~10 MB) on first start.</div>
+        </div>
+      </div>
+      <aside>
+        <section>
+          <h2>Confidence <span id="fps" style="float:right"></span></h2>
+          <div id="hands"><div class="empty">No hands detected</div></div>
+        </section>
+        <section>
+          <h2>Events</h2>
+          <div id="log"></div>
+        </section>
+      </aside>
+    </main>
+    <script type="module" src="/src/diagnostics.ts"></script>
+  </body>
+</html>
