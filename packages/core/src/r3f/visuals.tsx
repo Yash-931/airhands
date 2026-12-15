@@ -1,8 +1,9 @@
-import { useThree } from '@react-three/fiber'
-import { forwardRef, useContext, useEffect, useMemo, type RefObject } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import { forwardRef, useContext, useEffect, useMemo, useRef, type RefObject } from 'react'
 import type { BufferGeometry, Group } from 'three'
 import { createHologram, type HologramOptions } from '../three/hologram'
 import { handOverlay, type HandOverlayOptions } from '../three/overlay'
+import { createQualityController, type QualityOptions } from '../three/quality'
 import { videoBackground, type VideoBackgroundOptions } from '../three/video-background'
 import { HolokitContext, useSyncViewportAspect } from './provider'
 
@@ -80,5 +81,22 @@ export function VideoBackground({ video, fit, mirror }: VideoBackgroundProps) {
     return () => bg.dispose()
   }, [scene, video, fit, mirror])
 
+  return null
+}
+
+/**
+ * Lowers the Canvas resolution when the frame rate sags and restores it when there is room.
+ * Place inside <Canvas>. (Transparent holograms on a Retina screen are fill-rate heavy.)
+ *
+ *     <Canvas dpr={[1, 2]}><AdaptiveQuality /> ...</Canvas>
+ */
+export function AdaptiveQuality(options: QualityOptions) {
+  const setDpr = useThree((s) => s.setDpr)
+  const initial = useThree((s) => s.viewport.dpr)
+  const controller = useRef(createQualityController({ max: initial, ...options }))
+  useFrame((_, delta) => {
+    const next = controller.current.sample(delta * 1000, performance.now())
+    if (next !== null) setDpr(next)
+  })
   return null
 }

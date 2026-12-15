@@ -2,7 +2,7 @@ import { Canvas } from '@react-three/fiber'
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { IcosahedronGeometry, TorusGeometry, TorusKnotGeometry, type Group } from 'three'
-import { HandOverlay, Hologram, HolokitProvider, Interactive, Model, Stage, VideoBackground, useGesture, useHolokitStatus } from 'holokit/r3f'
+import { AdaptiveQuality, HandOverlay, Hologram, HolokitProvider, Interactive, Model, Stage, VideoBackground, useGesture, useHolokitStatus } from 'holokit/r3f'
 
 interface DroppedModel {
   id: number
@@ -17,7 +17,36 @@ const SHAPES = [
 ]
 
 /** The whole 3D scene. Everything holokit-specific is <Stage>, <Interactive>, <HandOverlay>. */
-function Scene({ video, ar, models }: { video: React.RefObject<HTMLVideoElement | null>; ar: boolean; models: DroppedModel[] }) {
+interface TrashState {
+  show: boolean
+  over: boolean
+}
+
+interface SceneProps {
+  video: React.RefObject<HTMLVideoElement | null>
+  ar: boolean
+  models: DroppedModel[]
+  trash: React.RefObject<HTMLDivElement | null>
+  onTrash: (state: TrashState) => void
+  onRemove: (id: number) => void
+}
+
+function Scene({ video, ar, models, trash, onTrash, onRemove }: SceneProps) {
+  // Remove a dropped model: pinch it and let go over the bin.
+  const holding = useRef(false)
+  const over = useRef(false)
+  useGesture('grab:update', (e) => {
+    if (!holding.current) return
+    const r = trash.current?.getBoundingClientRect()
+    const x = e.position.x * window.innerWidth // hand positions are in viewport space (0..1)
+    const y = e.position.y * window.innerHeight
+    const inside = !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
+    if (inside !== over.current) {
+      over.current = inside
+      onTrash({ show: true, over: inside })
+    }
+  })
+
   const geometries = useMemo(() => SHAPES.map((s) => s.make()), [])
   const groups = useRef<(Group | null)[]>([])
 
@@ -43,12 +72,30 @@ function Scene({ video, ar, models }: { video: React.RefObject<HTMLVideoElement 
         ))}
         {/* Dropped .glb files: <Model> loads, centers and scales them; <Interactive> makes them grabbable. */}
         {models.map((m) => (
-          <Interactive key={m.id} position={[m.x, 1.3, 0]} glow>
+          <Interactive
+            key={m.id}
+            position={[m.x, 1.3, 0]}
+            glow
+            onSelect={(i) => {
+              if (i !== 'grab') return
+              holding.current = true
+              onTrash({ show: true, over: false })
+            }}
+            onRelease={(i) => {
+              if (i !== 'grab') return
+              const drop = over.current
+              holding.current = false
+              over.current = false
+              onTrash({ show: false, over: false })
+              if (drop) onRemove(m.id) // <Model> frees its geometry and materials when it unmounts
+            }}
+          >
             <Model src={m.file} look="hologram" color="#4ade80" />
           </Interactive>
         ))}
       </Stage>
       <HandOverlay depth={3} />
+      <AdaptiveQuality />
       {ar && <VideoBackground video={video} />}
     </>
   )
@@ -65,13 +112,16 @@ function App() {
   const [started, setStarted] = useState(false)
   const [ar, setAr] = useState(false)
   const [models, setModels] = useState<DroppedModel[]>([])
+  const nextId = useRef(0)
+  const trash = useRef<HTMLDivElement>(null)
+  const [trashState, setTrashState] = useState<TrashState>({ show: false, over: false })
 
   useEffect(() => {
     const over = (e: DragEvent) => e.preventDefault()
     const drop = (e: DragEvent) => {
       e.preventDefault()
       const file = [...(e.dataTransfer?.files ?? [])].find((f) => /\.(glb|gltf)$/i.test(f.name))
-      if (file) setModels((m) => [...m, { id: m.length, file, x: (Math.random() - 0.5) * 3.2 }])
+      if (file) setModels((m) => [...m, { id: nextId.current++, file, x: (Math.random() - 0.5) * 3.2 }])
     }
     window.addEventListener('dragover', over)
     window.addEventListener('drop', drop)
@@ -85,7 +135,7 @@ function App() {
     <HolokitProvider video={video} enabled={started} camera={{ width: 1280, height: 720 }} view={{ fit: ar ? 'cover' : 'stretch' }}>
       <div className="canvas">
         <Canvas camera={{ position: [0, 0, 5], fov: 50 }} dpr={[1, 2]}>
-          <Scene video={video} ar={ar} models={models} />
+          <Scene video={video} ar={ar} models={models} trash={trash} onTrash={setTrashState} onRemove={(id) => setModels((ms) => ms.filter((m) => m.id !== id))} />
         </Canvas>
       </div>
       <video ref={video} playsInline muted style={{ display: started ? 'block' : 'none', opacity: ar ? 0 : undefined }} />
@@ -102,13 +152,16 @@ function App() {
           </label>
         </div>
         <div className="panel">
-          Drop a <b>.glb</b> file on the page to add it.
+          Drop a <b>.glb</b> file on the page to add it. Pinch it and release over the bin to remove it.
         </div>
         <div className="panel">
           <b>pinch</b> drag move · <b>fist</b> drag rotate · <b>two-hand pinch</b> scale/roll · <b>point</b> reset
           <br />
           <a href="/">plain three.js version →</a>
         </div>
+      </div>
+      <div ref={trash} id="trash" hidden={!trashState.show} className={trashState.over ? 'over' : ''}>
+        Drop here to remove
       </div>
       {!started && (
         <div className="center">

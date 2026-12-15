@@ -1,4 +1,4 @@
-import { Raycaster, Vector2, Vector3, type Camera, type Mesh, type Object3D, type PerspectiveCamera } from 'three'
+import { Box3, Raycaster, Vector2, Vector3, type Camera, type Mesh, type Object3D, type PerspectiveCamera } from 'three'
 import { Emitter } from '../emitter'
 import type { Holokit } from '../holokit'
 import { pinchPoint } from '../interactions/geometry'
@@ -13,6 +13,12 @@ export interface StageObjectOptions {
   roll?: boolean
   minScale?: number
   maxScale?: number
+  /**
+   * How precisely this object is hit-tested. `'mesh'` tests every triangle (exact, cost grows with
+   * triangle count), `'bounds'` tests each mesh's bounding box (cheap, slightly generous). Default
+   * `'auto'`: exact, unless the object has more than the stage's `boundsAbove` triangles.
+   */
+  hit?: 'auto' | 'mesh' | 'bounds'
 }
 
 export interface StageOptions extends StageObjectOptions {
@@ -24,6 +30,10 @@ export interface StageOptions extends StageObjectOptions {
   pickRadius?: number
   /** Track which object is under the hand when nothing is held (`stage.hovered`). Default true. */
   hover?: boolean
+  /** Hover is re-evaluated at most this often (ms); it raycasts, so this saves CPU. 0 = every frame. Default 33. */
+  hoverIntervalMs?: number
+  /** Objects with more triangles than this use `'bounds'` hit-testing when `hit` is `'auto'`. Default 100000. */
+  boundsAbove?: number
 }
 
 export type StageInteraction = 'grab' | 'rotate' | 'scale'
@@ -50,7 +60,27 @@ export interface Stage {
   dispose(): void
 }
 
-type Resolved = Required<StageObjectOptions>
+type Resolved = Required<Omit<StageObjectOptions, 'hit'>>
+
+interface Entry extends Resolved {
+  mode: 'mesh' | 'bounds'
+  /** Meshes under the object, for bounds hit-testing (captured when added). */
+  meshes: Mesh[]
+}
+
+const isMesh = (o: Object3D): o is Mesh => (o as Mesh).isMesh === true
+
+function collect(root: Object3D): { meshes: Mesh[]; triangles: number } {
+  const meshes: Mesh[] = []
+  let triangles = 0
+  root.traverse((o) => {
+    if (!isMesh(o)) return
+    meshes.push(o)
+    const g = o.geometry
+    triangles += (g.index ? g.index.count : (g.getAttribute('position')?.count ?? 0)) / 3
+  })
+  return { meshes, triangles }
+}
 
 const ring = Array.from({ length: 8 }, (_, i) => [Math.cos((i / 8) * Math.PI * 2), Math.sin((i / 8) * Math.PI * 2)] as const)
 const visible = (o: Object3D) => {
@@ -67,7 +97,7 @@ const visible = (o: Object3D) => {
  *     stage.on('hover', ({ object }) => highlight(object))
  */
 export function createStage(kit: Holokit, options: StageOptions): Stage {
-  const { camera, pickRadius = 0.03, hover = true } = options
+  const { camera, pickRadius = 0.03, hover = true, hoverIntervalMs = 33, boundsAbove = 100_000 } = options
   const defaults: Resolved = {
     translate: options.translate ?? true,
     rotate: options.rotate ?? true,
@@ -77,7 +107,12 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
     maxScale: options.maxScale ?? 10,
   }
 
-  const objects = new Map<Object3D, Resolved>()
+  const objects = new Map<Object3D, Entry>()
+  let exactRoots: Object3D[] = [] // hit-tested per triangle
+  let boundsRoots: Entry[] = [] // hit-tested by bounding box, with their root in `boundsOwners`
+  let boundsOwners: Object3D[] = []
+  const worldBox = new Box3()
+  const boxHit = new Vector3()
   const events = new Emitter<StageEvents[keyof StageEvents]>()
   const raycaster = new Raycaster()
   const ndc = new Vector2()
@@ -95,14 +130,44 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
     return null
   }
 
+  const rebuild = () => {
+    exactRoots = []
+    boundsRoots = []
+    boundsOwners = []
+    for (const [object, entry] of objects) {
+      if (entry.mode === 'mesh') exactRoots.push(object)
+      else (boundsRoots.push(entry), boundsOwners.push(object))
+    }
+  }
+
   const cast = (nx: number, ny: number): { object: Object3D; distance: number } | null => {
     raycaster.setFromCamera(ndc.set(nx * 2 - 1, 1 - ny * 2), camera)
-    for (const h of raycaster.intersectObjects([...objects.keys()], true)) {
-      if (!(h.object as Mesh).isMesh || !visible(h.object)) continue
-      const object = root(h.object)
-      if (object) return { object, distance: h.distance }
+    let best: { object: Object3D; distance: number } | null = null
+
+    if (exactRoots.length > 0) {
+      for (const h of raycaster.intersectObjects(exactRoots, true)) {
+        if (!isMesh(h.object) || !visible(h.object)) continue
+        const object = root(h.object)
+        if (object) {
+          best = { object, distance: h.distance }
+          break
+        }
+      }
     }
-    return null
+
+    // Dense objects: one box test per mesh instead of one test per triangle.
+    for (let i = 0; i < boundsRoots.length; i++) {
+      for (const mesh of boundsRoots[i]!.meshes) {
+        const g = mesh.geometry
+        if (!g.boundingBox) g.computeBoundingBox()
+        if (!g.boundingBox || !visible(mesh)) continue
+        worldBox.copy(g.boundingBox).applyMatrix4(mesh.matrixWorld)
+        if (!raycaster.ray.intersectBox(worldBox, boxHit)) continue
+        const distance = raycaster.ray.origin.distanceTo(boxHit)
+        if (!best || distance < best.distance) best = { object: boundsOwners[i]!, distance }
+      }
+    }
+    return best
   }
 
   /** The nearest registered object under a normalized image point, or null. */
@@ -124,6 +189,8 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
 
   const allows = (o: Object3D, key: 'translate' | 'rotate' | 'scale') => objects.get(o)![key]
 
+  let lastHoverAt = -Infinity
+
   const lock = (interaction: StageInteraction, object: Object3D) => {
     held.set(interaction, object)
     setHover(null)
@@ -134,6 +201,7 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
     const object = held.get(interaction)
     if (!object) return
     held.delete(interaction)
+    lastHoverAt = -Infinity // re-evaluate hover right after letting go
     emit<'release'>({ type: 'release', object, interaction })
   }
 
@@ -202,6 +270,11 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
     offs.push(
       kit.onFrame((frame) => {
         if (held.size > 0) return
+        if (frame.hands.length === 0) return setHover(null)
+        // Hover raycasts, so re-check at most every `hoverIntervalMs` (and restart if the clock jumped back).
+        const since = frame.timestamp - lastHoverAt
+        if (since >= 0 && since < hoverIntervalMs) return
+        lastHoverAt = frame.timestamp
         setHover(nearest(frame.hands.map((hand) => pick(pinchPoint(hand)))))
       }),
     )
@@ -209,11 +282,16 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
 
   const stage: Stage = {
     add(object, o = {}) {
-      objects.set(object, { ...defaults, ...stripUndefined(o) })
+      const { hit = 'auto', ...rest } = stripUndefined(o)
+      const { meshes, triangles } = collect(object)
+      const mode = hit === 'auto' ? (triangles > boundsAbove ? 'bounds' : 'mesh') : hit
+      objects.set(object, { ...defaults, ...rest, mode, meshes })
+      rebuild()
       return stage
     },
     remove(object) {
       objects.delete(object)
+      rebuild()
       for (const [i, held_] of [...held]) if (held_ === object) unlock(i)
       if (hovered === object) setHover(null)
       return stage
@@ -232,6 +310,7 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
       for (const i of [...held.keys()]) unlock(i)
       setHover(null)
       objects.clear()
+      rebuild()
       events.clear()
     },
   }

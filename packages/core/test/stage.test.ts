@@ -1,4 +1,4 @@
-import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera } from 'three'
+import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, SphereGeometry } from 'three'
 import { describe, expect, it } from 'vitest'
 import { Holokit, palmCenter, pinchPoint, type Vec2 } from '../src'
 import { createStage, type StageEvents } from '../src/three'
@@ -38,7 +38,8 @@ async function setup(stageOptions: Partial<Parameters<typeof createStage>[1]> = 
   const kit = await Holokit.start({ source, smoothing: false, presets: { rotate: { gain: 1 }, scale: { aspect: 1 } } })
   const stage = createStage(kit, { camera, ...stageOptions })
   let t = 0
-  const push = (...hands: ReturnType<typeof makeHand>[]) => source.push(makeFrame((t += 16), ...hands))
+  // Frames are 40ms apart: hover is re-checked at most every 33ms by default.
+  const push = (...hands: ReturnType<typeof makeHand>[]) => source.push(makeFrame((t += 40), ...hands))
   const wait = (ms: number) => (t += ms)
   return { source, kit, stage, push, wait }
 }
@@ -293,5 +294,100 @@ describe('stage: options and lifecycle', () => {
     push(pinchAt(img(0, 0)))
     push(pinchAt(img(1, 0)))
     expect(a.position.x).toBe(0)
+  })
+})
+
+describe('stage: hover throttle', () => {
+  it('re-checks hover at most every hoverIntervalMs, and every frame when set to 0', async () => {
+    const run = async (hoverIntervalMs?: number) => {
+      const source = new MockSource()
+      const kit = await Holokit.start({ source, smoothing: false })
+      const stage = createStage(kit, { camera, ...(hoverIntervalMs === undefined ? {} : { hoverIntervalMs }) })
+      const a = box(-2, 0)
+      stage.add(a)
+      source.push(makeFrame(0, pinchAt(img(-2, 0), 'open')))
+      const afterEnter = stage.hovered
+      source.push(makeFrame(16, pinchAt(img(2, 1.5), 'open'))) // hand left, but only 16ms later
+      return { afterEnter, afterLeave16ms: stage.hovered, a }
+    }
+    const throttled = await run()
+    expect(throttled.afterEnter).toBe(throttled.a)
+    expect(throttled.afterLeave16ms).toBe(throttled.a) // not re-checked yet
+    const exact = await run(0)
+    expect(exact.afterLeave16ms).toBeNull()
+  })
+
+  it('re-checks hover immediately after a gesture is released', async () => {
+    const { stage, source } = await setup()
+    const a = box(0, 0)
+    stage.add(a)
+    source.push(makeFrame(0, pinchAt(img(0, 0), 'open')))
+    source.push(makeFrame(40, pinchAt(img(0, 0)))) // grab
+    expect(stage.hovered).toBeNull()
+    source.push(makeFrame(50, pinchAt(img(0, 0), 'open'))) // only 10ms later, but it just let go
+    expect(stage.hovered).toBe(a)
+  })
+
+  it('hands leaving clears hover at once (no throttle)', async () => {
+    const { stage, source } = await setup()
+    stage.add(box(0, 0))
+    source.push(makeFrame(0, pinchAt(img(0, 0), 'open')))
+    expect(stage.hovered).not.toBeNull()
+    source.push(makeFrame(5))
+    expect(stage.hovered).toBeNull()
+  })
+})
+
+describe('stage: bounds hit-testing for dense objects', () => {
+  const sphere = (x = 0) => {
+    const m = new Mesh(new SphereGeometry(0.5, 16, 12), new MeshBasicMaterial())
+    m.position.set(x, 0, 0)
+    m.updateMatrixWorld()
+    return m
+  }
+  // Just inside the sphere's bounding box corner, but outside the sphere itself.
+  const corner = () => img(0.45, 0.45)
+  const grabsAt = async (options: Parameters<typeof createStage>[1] extends infer O ? Partial<O> : never, objectOptions = {}) => {
+    const { stage, push } = await setup({ pickRadius: 0, ...options })
+    stage.add(sphere(), objectOptions)
+    push(pinchAt(corner()))
+    return stage.selected.size === 1
+  }
+
+  it("'mesh' misses the corner of the box, 'bounds' hits it", async () => {
+    expect(await grabsAt({}, { hit: 'mesh' })).toBe(false)
+    expect(await grabsAt({}, { hit: 'bounds' })).toBe(true)
+  })
+
+  it("'auto' switches to bounds above boundsAbove triangles, per object", async () => {
+    // The sphere has 16*12*2 - 2*16 = 352 triangles.
+    expect(await grabsAt({})).toBe(false) // default threshold 100000: exact
+    expect(await grabsAt({ boundsAbove: 100 })).toBe(true) // 352 > 100: coarse
+    expect(await grabsAt({ boundsAbove: 100 }, { hit: 'mesh' })).toBe(false) // explicit wins
+  })
+
+  it('bounds mode still respects the nearest object, across modes', async () => {
+    const { stage, push } = await setup({ pickRadius: 0 })
+    const far = sphere()
+    far.position.z = -2
+    far.updateMatrixWorld()
+    const near = box(0, 0, 1)
+    stage.add(far, { hit: 'bounds' }).add(near, { hit: 'mesh' })
+    push(pinchAt({ x: 0.5, y: 0.5 }))
+    expect([...stage.selected]).toEqual([near])
+  })
+
+  it('bounds mode ignores invisible meshes and follows object movement', async () => {
+    const { stage, push } = await setup({ pickRadius: 0 })
+    const s = sphere()
+    stage.add(s, { hit: 'bounds' })
+    s.position.x = 2
+    s.updateMatrixWorld()
+    push(pinchAt(img(0, 0))) // it moved away
+    expect(stage.selected.size).toBe(0)
+    push(makeHand('open'))
+    s.visible = false
+    push(pinchAt(img(2, 0)))
+    expect(stage.selected.size).toBe(0)
   })
 })

@@ -1,5 +1,5 @@
 import { Holokit, type InputSource } from 'holokit'
-import { createHologram, createStage, glow, handOverlay, loadModel, videoBackground, type VideoBackground } from 'holokit/three'
+import { adaptivePixelRatio, createHologram, createStage, glow, handOverlay, loadModel, videoBackground, type VideoBackground } from 'holokit/three'
 import { MockSource, makeFrame, makeHand } from 'holokit/testing'
 import {
   AmbientLight,
@@ -25,7 +25,9 @@ const targetEl = $('target')
 
 // ── three.js scene (nothing holokit-specific here) ───────────────────────────
 const renderer = new WebGLRenderer({ canvas, antialias: true })
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+// Holograms are transparent and overlap, which is expensive on a Retina screen: drop the resolution
+// automatically if the frame rate sags, and win it back when there is room.
+const quality = adaptivePixelRatio(renderer)
 const scene = new Scene()
 scene.background = new Color(0x02050a)
 scene.fog = new Fog(0x02050a, 8, 22)
@@ -47,6 +49,8 @@ interface Item {
   glow: number
   homeX: number
   homeY: number
+  /** Set for models the user dropped in: they can be removed. */
+  dispose?: () => void
 }
 
 const items: Item[] = [
@@ -73,6 +77,9 @@ resize()
 
 // Highlight goal per object: 0 idle, 0.5 hovered, 1 held. Eased so it fades instead of popping.
 const goals = new Map<Object3D, number>()
+const perfEl = $('perf')
+let perfFrames = 0
+let perfSince = performance.now()
 renderer.setAnimationLoop(() => {
   for (const item of items) {
     const goal = goals.get(item.object) ?? 0
@@ -81,9 +88,21 @@ renderer.setAnimationLoop(() => {
     if (goal === 0) item.object.rotation.y += 0.004 // idle spin
   }
   renderer.render(scene, camera)
+
+  // Live numbers, so you can see what is actually costly: frame rate, draw calls, triangles, resolution.
+  perfFrames++
+  const now = performance.now()
+  if (now - perfSince >= 500) {
+    const { calls, triangles } = renderer.info.render
+    perfEl.textContent = `${((perfFrames * 1000) / (now - perfSince)).toFixed(0)} fps · ${calls} draw calls · ${(triangles / 1000).toFixed(1)}k tris · pixel ratio ${quality.ratio}`
+    perfFrames = 0
+    perfSince = now
+  }
 })
 
 // ── holokit: the whole integration ───────────────────────────────────────────
+// ?cam=480 asks for a 640x480 camera instead of 1280x720, to see whether capture resolution matters on your machine.
+const lowCam = new URLSearchParams(location.search).get('cam') === '480'
 let kit: Holokit | null = null
 
 async function begin(source?: InputSource) {
@@ -93,7 +112,7 @@ async function begin(source?: InputSource) {
   statusEl.textContent = source ? 'Starting…' : 'Loading model and requesting camera…'
   try {
     kit = await Holokit.start({
-      ...(source ? { source } : { video: cam, camera: { width: 1280, height: 720 } }),
+      ...(source ? { source } : { video: cam, camera: lowCam ? { width: 640, height: 480 } : { width: 1280, height: 720 } }),
       view: { aspect: () => camera.aspect }, // hands map onto the full viewport
     })
   } catch (err) {
@@ -144,13 +163,48 @@ async function begin(source?: InputSource) {
       model.object.position.set(homeX, 1.3, 0)
       scene.add(model.object)
       stage.add(model.object)
-      const item: Item = { name: file.name, object: model.object, glow: 0, homeX, homeY: 1.3 }
+      const item: Item = { name: file.name, object: model.object, glow: 0, homeX, homeY: 1.3, dispose: model.dispose }
       items.push(item)
       byObject.set(model.object, item)
       dropEl.textContent = `Added ${file.name} (${model.stats.triangles.toLocaleString()} triangles). Drop another.`
     } catch (err) {
       dropEl.textContent = `Could not load ${file.name}: ${err instanceof Error ? err.message : String(err)}`
     }
+  })
+
+  // Remove a dropped model: pinch it and let go over the bin.
+  const trash = $('trash')
+  let overTrash = false
+  const holdingRemovable = () => [...stage.selected].some((o) => byObject.get(o)?.dispose)
+  const insideTrash = (p: { x: number; y: number }) => {
+    const r = trash.getBoundingClientRect() // hand positions are in viewport space (0..1)
+    const x = p.x * window.innerWidth
+    const y = p.y * window.innerHeight
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
+  }
+  stage.on('select', (e) => {
+    if (e.interaction === 'grab' && byObject.get(e.object)?.dispose) trash.hidden = false
+  })
+  kit.on('grab:update', (e) => {
+    overTrash = holdingRemovable() && insideTrash(e.position)
+    trash.classList.toggle('over', overTrash)
+  })
+  stage.on('release', (e) => {
+    if (e.interaction !== 'grab') return
+    const item = byObject.get(e.object)
+    const drop = overTrash && !!item?.dispose
+    overTrash = false
+    trash.hidden = true
+    trash.classList.remove('over')
+    if (!item || !drop) return
+    scene.remove(item.object)
+    stage.remove(item.object)
+    item.dispose!() // frees the model's geometries, materials and textures
+    items.splice(items.indexOf(item), 1)
+    byObject.delete(item.object)
+    goals.delete(item.object)
+    refresh()
+    dropEl.textContent = `Removed ${item.name}.`
   })
 
   // View: AR background (camera as the backdrop) and reach (interaction zone).

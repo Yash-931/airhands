@@ -25,8 +25,11 @@ export interface LoadModelOptions extends HologramOptions {
    * show up). `'hologram'` re-skins every mesh with the hologram look. Default `'original'`.
    */
   look?: 'original' | 'hologram'
-  /** Draw edge lines on a hologram look. Default true. Costs a little at load time on very large meshes. */
-  edges?: boolean
+  /**
+   * Draw edge lines on a hologram look. Edges cost load time and one extra draw call per mesh, so
+   * the default `'auto'` draws them unless the model has more than 20,000 triangles. `true`/`false` force it.
+   */
+  edges?: boolean | 'auto'
   /**
    * Scale the model so its largest dimension is this many world units, so any model lands at a
    * predictable size. `false` keeps the authored scale. Default 1.5.
@@ -116,11 +119,10 @@ export async function loadModel(source: ModelSource, options: LoadModelOptions =
   if (center === 'center') holder.position.copy(middle).multiplyScalar(-s)
   else if (center === 'bottom') holder.position.set(-middle.x * s, -box.min.y * s, -middle.z * s)
 
-  const warnings: string[] = []
-  if (look === 'hologram') applyHologram(root, options, warnings)
-  for (const w of warnings) console.warn(`holokit: ${w}`)
-
   const stats = count(root)
+  const warnings: string[] = []
+  if (look === 'hologram') applyHologram(root, options, stats.triangles, warnings)
+  for (const w of warnings) console.warn(`holokit: ${w}`)
   root.updateMatrixWorld(true)
   const model: LoadedModel = {
     object: root,
@@ -170,8 +172,11 @@ function count(root: Object3D): { meshes: number; triangles: number } {
 }
 
 /** Re-skin every static mesh with one shared hologram material (so `glow()` lights the whole model). */
-function applyHologram(root: Object3D, o: LoadModelOptions, warnings: string[]): void {
-  const { color = 0x22d3ee, edges = true, edgeOpacity = 0.6, edgeAngle = 20, scanlines } = o
+const EDGES_AUTO_MAX_TRIANGLES = 20_000
+
+function applyHologram(root: Object3D, o: LoadModelOptions, triangles: number, warnings: string[]): void {
+  const { color = 0x22d3ee, edgeOpacity = 0.6, edgeAngle = 20, scanlines } = o
+  const edges = o.edges === undefined || o.edges === 'auto' ? triangles <= EDGES_AUTO_MAX_TRIANGLES : o.edges
   const material = hologramMaterial({ color, scanlines })
   const edgeMaterial = new LineBasicMaterial({ color, transparent: true, opacity: edgeOpacity, blending: AdditiveBlending, depthWrite: false })
   let skipped = 0

@@ -1,9 +1,10 @@
+import { useThree } from '@react-three/fiber'
 import ReactThreeTestRenderer from '@react-three/test-renderer'
 import { StrictMode, createRef, type ReactElement } from 'react'
 import { BoxGeometry, Group, Vector3, type Mesh, type Scene, type ShaderMaterial } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { pinchPoint, type Holokit, type Vec2 } from '../src'
-import { HandOverlay, Hologram, HolokitProvider, Interactive, Model, Stage, VideoBackground, useGesture, useHolokit, useHolokitStatus } from '../src/r3f'
+import { AdaptiveQuality, HandOverlay, Hologram, HolokitProvider, Interactive, Model, Stage, VideoBackground, useGesture, useHolokit, useHolokitStatus } from '../src/r3f'
 import type { LoadedModel } from '../src/three'
 import { makeGlb } from './glb'
 import { MockSource, makeFrame, makeHand, type Pose } from '../src/testing'
@@ -40,7 +41,8 @@ async function mount(tree: (source: CountingSource) => ReactElement) {
   const renderer = await ReactThreeTestRenderer.create(tree(source))
   await settle()
   let t = 0
-  const push = (...hands: ReturnType<typeof makeHand>[]) => source.push(makeFrame((t += 16), ...hands))
+  // 40ms apart: hover is re-checked at most every 33ms by default.
+  const push = (...hands: ReturnType<typeof makeHand>[]) => source.push(makeFrame((t += 40), ...hands))
   return { renderer, source, push }
 }
 
@@ -453,5 +455,29 @@ describe('<Model> and useModel', () => {
     push(at(CENTER))
     push(at({ x: 0.6, y: 0.5 }))
     expect(ref.current!.position.x).toBeGreaterThan(0.1)
+  })
+})
+
+describe('<AdaptiveQuality>', () => {
+  it('lowers the canvas resolution when frames are slow', async () => {
+    let clock = 0
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 50))
+    let dpr = 0
+    function Probe() {
+      dpr = useThree((s) => s.viewport.dpr)
+      return null
+    }
+    const renderer = await ReactThreeTestRenderer.create(
+      <>
+        <AdaptiveQuality warmupMs={0} min={0.5} />
+        <Probe />
+      </>,
+    )
+    const start = dpr
+    expect(start).toBeGreaterThan(0.5)
+    await renderer.advanceFrames(80, 0.05) // 20 fps
+    expect(dpr).toBeLessThan(start)
+    expect(dpr).toBeGreaterThanOrEqual(0.5)
+    spy.mockRestore()
   })
 })

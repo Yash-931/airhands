@@ -88,6 +88,7 @@ A plugin with the same name as a preset replaces it. Don't name custom gestures 
 | `createStage(kit, { camera, pickRadius, hover })` | **Several objects, hit-tested.** Gestures act on the object under the hand. See [Multiple objects](#multiple-objects-hit-testing). |
 | `control(kit, object, { camera, translate, rotate, scale, roll, minScale, maxScale })` | One object that responds wherever the hands are. Returns `{ dispose() }`. |
 | `handOverlay(kit, scene, { camera, depth, color })` | Draws the tracked hands in 3D. |
+| `adaptivePixelRatio(renderer, { min, max, targetFps })` | Lowers/raises render resolution to hold the frame rate; `createQualityController` is the same logic without a renderer. |
 | `loadModel(source, { look, size, center, loader, ... })` | Load a glTF/GLB, normalized and optionally holographic. See [Your own 3D models](#your-own-3d-models-gltf--glb). |
 | `videoBackground(scene, video, { fit, mirror })` | Webcam video as the scene background (`'cover'` or `'stretch'`); returns `{ dispose() }`. |
 | `createHologram(geometry, { color })` / `hologramMaterial()` | Fresnel + scanline hologram look. `glow(hologram, 0..1)` brightens it for hover/selected feedback. |
@@ -159,6 +160,7 @@ useGesture('fist:start', () => reset())        // any component under the provid
 | `<Interactive glow gestures onHoverChange onSelect onRelease {...groupProps}>` | A `<group>` that responds to gestures under the hand. `gestures` takes the per-object options (`{ translate, rotate, scale, roll, minScale, maxScale }`); it is one prop because `scale` already means the group's scale. `glow` brightens `<Hologram>`s on hover/held. The ref is the group. |
 | `<Hologram geometry color edgeAngle ...>` | The hologram look for any geometry. |
 | `<Model src look size ... onLoad onError>` / `useModel(src, options)` | Load and render a glTF/GLB (File, Blob, URL, bytes); frees it on unmount or when `src` changes. Group props (`position`...) apply. |
+| `<AdaptiveQuality min max targetFps />` | Adaptive Canvas resolution, inside `<Canvas>`. |
 | `<HandOverlay depth color>` | Glowing 3D hands. |
 | `<VideoBackground video fit mirror>` | The webcam as the scene backdrop (inside `<Canvas>`). Pair with `<HolokitProvider view={{ fit: 'cover' }}>`; changing the provider's `view` updates tracking live. |
 | `useStage()` | The underlying `Stage` (`hovered`, `selected`, `on(...)`), for custom behavior. |
@@ -187,7 +189,35 @@ stage.add(model.object)                                      // pinch / fist / t
 - **Compressed models** (Draco, KTX2, Meshopt): build your own `GLTFLoader` with the decoders attached and pass it as `loader`. They are not bundled, to keep holokit small. `onProgress` and `signal` (AbortSignal) are supported for URLs.
 - **What holokit does not do:** file pickers, upload or hosting. Give it a `File` from `<input type="file">` or a drop event, or any URL you serve.
 - **`.gltf` with external files** (separate `.bin` / textures) can only load from a URL, since a lone `File` can't resolve its siblings; prefer a single `.glb`.
-- **Hit-testing is per triangle**, so very dense models (hundreds of thousands of triangles) can make hover/pick slow. Check `model.stats.triangles`; for heavy models, decimate them or accelerate raycasting with [`three-mesh-bvh`](https://github.com/gkjohnson/three-mesh-bvh).
+- **Hit-testing** is per triangle up to 100,000 triangles per object, then per mesh bounding box (see [Performance](#performance)); check `model.stats.triangles`. For exact picking on very heavy meshes, accelerate raycasting with [`three-mesh-bvh`](https://github.com/gkjohnson/three-mesh-bvh).
+
+## Performance
+
+Holographic scenes are mostly **GPU-bound**: the hologram look is transparent and additive, so overlapping layers (and every back face, since it is double-sided) are shaded repeatedly, and a Retina canvas has up to 4x the pixels. What helps, in order:
+
+1. **Adaptive resolution** (on by default in the demos): `adaptivePixelRatio(renderer)` lowers the pixel ratio when the frame rate sags and raises it again when there is room, without oscillating. In R3F: `<AdaptiveQuality />` inside `<Canvas>`. Tunables: `min`, `max`, `targetFps` (default 50).
+2. **Keep an eye on the numbers.** `renderer.info.render.calls` / `.triangles` show draw calls and triangles per frame (the demo prints them next to the frame rate). Every mesh is a draw call, and edge lines double that. `loadModel` reports `stats.triangles`.
+3. **Edge lines are skipped on dense models by default.** `loadModel(..., { look: 'hologram' })` draws edges only for models of up to 20,000 triangles (`edges: true` forces them). Edges cost load time and a draw call per mesh.
+4. **Picking is cheap but scales with triangles.** Hover is re-checked at most every 33 ms (`hoverIntervalMs`), and objects over 100,000 triangles are hit-tested by per-mesh bounding boxes instead of per triangle (`boundsAbove`; or `hit: 'mesh' | 'bounds'` per object). Measured on a laptop-class CPU in Node: about 1.6 ms per hand per hover check for one 74k-triangle mesh with exact picking, under 0.1 ms with many small parts or bounds picking.
+5. **Camera resolution.** The tracker also runs on the GPU. 640x480 is plenty for hands; only ask for 1280x720 if the video is your backdrop.
+6. **Decimate heavy models** before shipping them (glTF-Transform, Blender); a hand-controlled demo rarely needs more than ~50k triangles per model.
+7. **Free what you remove.** `model.dispose()` (or unmounting `<Model>`) releases geometries, materials and textures.
+
+### Removing objects with a gesture
+
+holokit gives you the events; you decide the gesture. A reliable one is dragging the object onto a "bin":
+
+```ts
+let overBin = false
+kit.on('grab:update', (e) => (overBin = pointInside(binElement, e.position)))   // positions are viewport-space 0..1
+stage.on('release', ({ object, interaction }) => {
+  if (interaction === 'grab' && overBin) {
+    scene.remove(object); stage.remove(object); model.dispose()
+  }
+})
+```
+
+In R3F, render the object conditionally (`models.filter(...)`); `<Model>` frees itself on unmount. See `apps/demo` for the complete version (bin that appears while you hold a removable model and lights up when you are over it).
 
 ## Camera, video background and reach
 

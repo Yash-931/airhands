@@ -12,3 +12,10 @@ export {
 export { screenToWorld, depthOf } from './project'
 export { videoBackground, type VideoBackground, type VideoBackgroundOptions } from './video-background'
 export { loadModel, type LoadModelOptions, type LoadedModel, type ModelSource } from './model'
+export {
+  adaptivePixelRatio,
+  createQualityController,
+  type AdaptivePixelRatio,
+  type QualityController,
+  type QualityOptions,
+} from './quality'

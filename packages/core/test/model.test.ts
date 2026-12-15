@@ -1,4 +1,4 @@
-import { Box3, BoxGeometry, Group, InstancedMesh, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, ShaderMaterial, Vector3 } from 'three'
+import { Box3, BoxGeometry, Group, InstancedMesh, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, ShaderMaterial, SphereGeometry, Vector3 } from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Holokit, pinchPoint } from '../src'
@@ -151,6 +151,23 @@ describe('loadModel: look', () => {
     let lines = 0
     object.traverse((o) => (o as LineSegments).isLineSegments && lines++)
     expect(lines).toBe(0)
+  })
+
+  it("edges 'auto' skips edge lines on dense models; true forces them; small models keep them", async () => {
+    const dense = () => {
+      const scene = new Group()
+      scene.add(new Mesh(new SphereGeometry(1, 128, 96), new MeshBasicMaterial())) // 24,576 triangles
+      const loader = { loadAsync: async () => ({ ...emptyGltf(), scene }), parseAsync: async () => emptyGltf() }
+      return loader
+    }
+    const lines = (m: { object: Group }) => {
+      let n = 0
+      m.object.traverse((o) => (o as LineSegments).isLineSegments && n++)
+      return n
+    }
+    expect(lines(await loadModel('d.glb', { loader: dense(), look: 'hologram' }))).toBe(0)
+    expect(lines(await loadModel('d.glb', { loader: dense(), look: 'hologram', edges: true }))).toBe(1)
+    expect(lines(await loadModel(makeGlb(), { look: 'hologram' }))).toBe(1) // 12 triangles: edges drawn by default
   })
 
   it('leaves instanced meshes alone and says so', async () => {
