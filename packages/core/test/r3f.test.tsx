@@ -1,9 +1,11 @@
 import ReactThreeTestRenderer from '@react-three/test-renderer'
 import { StrictMode, createRef, type ReactElement } from 'react'
-import { BoxGeometry, Group, type Mesh, type Scene, type ShaderMaterial } from 'three'
+import { BoxGeometry, Group, Vector3, type Mesh, type Scene, type ShaderMaterial } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { pinchPoint, type Holokit, type Vec2 } from '../src'
-import { HandOverlay, Hologram, HolokitProvider, Interactive, Stage, VideoBackground, useGesture, useHolokit, useHolokitStatus } from '../src/r3f'
+import { HandOverlay, Hologram, HolokitProvider, Interactive, Model, Stage, VideoBackground, useGesture, useHolokit, useHolokitStatus } from '../src/r3f'
+import type { LoadedModel } from '../src/three'
+import { makeGlb } from './glb'
 import { MockSource, makeFrame, makeHand, type Pose } from '../src/testing'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -353,5 +355,103 @@ describe('view and <VideoBackground>', () => {
     source2.push(makeFrame((t2 += 16), at({ x: 0.5, y: 0.54 })))
     // Same hand motion moves the object ~1.5x further with the cropping view.
     expect(Math.abs(moved) / Math.abs(ref2.current!.position.y)).toBeCloseTo(1.5, 1)
+  })
+})
+
+describe('<Model> and useModel', () => {
+  const until = async (cond: () => boolean, ms = 1500) => {
+    const end = Date.now() + ms
+    while (!cond() && Date.now() < end) await act(async () => void (await new Promise((r) => setTimeout(r, 10))))
+    if (!cond()) throw new Error('timed out waiting for condition')
+  }
+
+  it('loads and renders a model, calls onLoad, and frees it on unmount', async () => {
+    let model: LoadedModel | null = null
+    const { renderer } = await mount((s) => (
+      <HolokitProvider source={s} {...providerProps}>
+        <Model src={makeGlb()} onLoad={(m) => (model = m)} position={[0, 1, 0]} />
+      </HolokitProvider>
+    ))
+    await until(() => model !== null)
+    const three = renderer.scene.instance as Scene
+    expect(three.children).toContain(model!.object)
+    expect(model!.object.position.y).toBe(1) // group props reach the model
+    const geometry = (model!.object.getObjectByProperty('isMesh', true) as Mesh).geometry
+    const disposed = vi.spyOn(geometry, 'dispose')
+
+    await renderer.unmount()
+    expect(disposed).toHaveBeenCalled()
+  })
+
+  it('applies loader options like look and size', async () => {
+    let model: LoadedModel | null = null
+    await mount((s) => (
+      <HolokitProvider source={s} {...providerProps}>
+        <Model src={new File([makeGlb()], 'a.glb')} look="hologram" size={3} onLoad={(m) => (model = m)} />
+      </HolokitProvider>
+    ))
+    await until(() => model !== null)
+    expect(model!.bounds.getSize(new Vector3()).z).toBeCloseTo(3, 5)
+    expect(((model!.object.getObjectByProperty('isMesh', true) as Mesh).material as ShaderMaterial).isShaderMaterial).toBe(true)
+  })
+
+  it('reloads when src changes and frees the previous model', async () => {
+    const loaded: LoadedModel[] = []
+    const a = makeGlb()
+    const b = makeGlb({ dims: [1, 1, 1] })
+    const source = new CountingSource()
+    const tree = (src: ArrayBuffer) => (
+      <HolokitProvider source={source} {...providerProps}>
+        <Model src={src} onLoad={(m) => loaded.push(m)} />
+      </HolokitProvider>
+    )
+    const renderer = await ReactThreeTestRenderer.create(tree(a))
+    await until(() => loaded.length === 1)
+    const first = loaded[0]!
+    const disposeFirst = vi.spyOn(first, 'dispose')
+    await renderer.update(tree(b))
+    await until(() => loaded.length === 2)
+    expect(disposeFirst).toHaveBeenCalled()
+    expect((renderer.scene.instance as Scene).children).not.toContain(first.object)
+    expect((renderer.scene.instance as Scene).children).toContain(loaded[1]!.object)
+  })
+
+  it('reports bad data through onError and renders nothing', async () => {
+    const errors: Error[] = []
+    const { renderer } = await mount((s) => (
+      <HolokitProvider source={s} {...providerProps}>
+        <Model src={new ArrayBuffer(8)} onError={(e) => errors.push(e)} />
+      </HolokitProvider>
+    ))
+    await until(() => errors.length > 0)
+    expect(errors[0]!.message).toMatch(/could not load model/)
+    expect((renderer.scene.instance as Scene).children).toHaveLength(0)
+  })
+
+  it('renders nothing while src is null', async () => {
+    const { renderer } = await mount((s) => (
+      <HolokitProvider source={s} {...providerProps}>
+        <Model src={null} />
+      </HolokitProvider>
+    ))
+    expect((renderer.scene.instance as Scene).children).toHaveLength(0)
+  })
+
+  it('works inside <Interactive>: a hand can grab the loaded model', async () => {
+    const ref = createRef<Group>()
+    let ready = false
+    const { push } = await mount((s) => (
+      <HolokitProvider source={s} {...providerProps}>
+        <Stage>
+          <Interactive ref={ref}>
+            <Model src={makeGlb()} onLoad={() => (ready = true)} />
+          </Interactive>
+        </Stage>
+      </HolokitProvider>
+    ))
+    await until(() => ready)
+    push(at(CENTER))
+    push(at({ x: 0.6, y: 0.5 }))
+    expect(ref.current!.position.x).toBeGreaterThan(0.1)
   })
 })

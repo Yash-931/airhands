@@ -1,8 +1,9 @@
 import { Holokit, type InputSource } from 'holokit'
-import { createHologram, createStage, glow, handOverlay, videoBackground, type VideoBackground } from 'holokit/three'
+import { createHologram, createStage, glow, handOverlay, loadModel, videoBackground, type VideoBackground } from 'holokit/three'
 import { MockSource, makeFrame, makeHand } from 'holokit/testing'
 import {
   AmbientLight,
+  DirectionalLight,
   Color,
   Fog,
   GridHelper,
@@ -28,7 +29,10 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 const scene = new Scene()
 scene.background = new Color(0x02050a)
 scene.fog = new Fog(0x02050a, 8, 22)
-scene.add(new AmbientLight(0xffffff, 0.5))
+scene.add(new AmbientLight(0xffffff, 0.6))
+const sun = new DirectionalLight(0xffffff, 2.2) // lights dropped models that keep their original materials
+sun.position.set(3, 4, 5)
+scene.add(sun)
 
 const camera = new PerspectiveCamera(50, 1, 0.1, 100)
 camera.position.set(0, 0, 5)
@@ -42,6 +46,7 @@ interface Item {
   object: Object3D
   glow: number
   homeX: number
+  homeY: number
 }
 
 const items: Item[] = [
@@ -52,9 +57,9 @@ const items: Item[] = [
   const object = createHologram(geometry, { color, edgeAngle })
   object.position.x = x
   scene.add(object)
-  return { name, object, glow: 0, homeX: x }
+  return { name, object, glow: 0, homeX: x, homeY: 0 }
 })
-const byObject = new Map(items.map((i) => [i.object, i]))
+const byObject = new Map<Object3D, Item>(items.map((i) => [i.object, i]))
 
 function resize() {
   const w = window.innerWidth
@@ -118,9 +123,33 @@ async function begin(source?: InputSource) {
 
   kit.on('point:start', () => {
     for (const item of items) {
-      item.object.position.set(item.homeX, 0, 0)
+      item.object.position.set(item.homeX, item.homeY, 0)
       item.object.rotation.set(0, 0, 0)
       item.object.scale.setScalar(1)
+    }
+  })
+
+  // Drop a .glb/.gltf on the page: it is loaded, normalized, and becomes interactive like the rest.
+  const dropEl = $('drop')
+  const dropLook = $<HTMLInputElement>('dropLook')
+  window.addEventListener('dragover', (e) => e.preventDefault())
+  window.addEventListener('drop', async (e) => {
+    e.preventDefault()
+    const file = [...(e.dataTransfer?.files ?? [])].find((f) => /\.(glb|gltf)$/i.test(f.name))
+    if (!file) return
+    dropEl.textContent = `Loading ${file.name}…`
+    try {
+      const model = await loadModel(file, { look: dropLook.checked ? 'hologram' : 'original', color: [0x4ade80, 0xf87171, 0xa78bfa][items.length % 3] })
+      const homeX = (Math.random() - 0.5) * 3.2
+      model.object.position.set(homeX, 1.3, 0)
+      scene.add(model.object)
+      stage.add(model.object)
+      const item: Item = { name: file.name, object: model.object, glow: 0, homeX, homeY: 1.3 }
+      items.push(item)
+      byObject.set(model.object, item)
+      dropEl.textContent = `Added ${file.name} (${model.stats.triangles.toLocaleString()} triangles). Drop another.`
+    } catch (err) {
+      dropEl.textContent = `Could not load ${file.name}: ${err instanceof Error ? err.message : String(err)}`
     }
   })
 
