@@ -88,6 +88,8 @@ A plugin with the same name as a preset replaces it. Don't name custom gestures 
 | `createStage(kit, { camera, pickRadius, hover })` | **Several objects, hit-tested.** Gestures act on the object under the hand. See [Multiple objects](#multiple-objects-hit-testing). |
 | `control(kit, object, { camera, translate, rotate, scale, roll, minScale, maxScale })` | One object that responds wherever the hands are. Returns `{ dispose() }`. |
 | `handOverlay(kit, scene, { camera, depth, color })` | Draws the tracked hands in 3D. |
+| `adaptivePixelRatio(renderer, { min, max, targetFps })` | Lowers/raises render resolution to hold the frame rate; `createQualityController` is the same logic without a renderer. |
+| `loadModel(source, { look, size, center, loader, ... })` | Load a glTF/GLB, normalized and optionally holographic. See [Your own 3D models](#your-own-3d-models-gltf--glb). |
 | `videoBackground(scene, video, { fit, mirror })` | Webcam video as the scene background (`'cover'` or `'stretch'`); returns `{ dispose() }`. |
 | `createHologram(geometry, { color })` / `hologramMaterial()` | Fresnel + scanline hologram look. `glow(hologram, 0..1)` brightens it for hover/selected feedback. |
 | `screenToWorld(camera, nx, ny, depth)` | Map a normalized hand position onto the plane `depth` units in front of the camera. |
@@ -157,11 +159,65 @@ useGesture('fist:start', () => reset())        // any component under the provid
 | `<Stage {...StageOptions}>` | Inside `<Canvas>`. Creates the hit-testing stage (`pickRadius`, `hover`, default `minScale`/`maxScale`...). Also keeps two-hand scale/roll aware of the viewport aspect ratio, so you don't pass `aspect`. |
 | `<Interactive glow gestures onHoverChange onSelect onRelease {...groupProps}>` | A `<group>` that responds to gestures under the hand. `gestures` takes the per-object options (`{ translate, rotate, scale, roll, minScale, maxScale }`); it is one prop because `scale` already means the group's scale. `glow` brightens `<Hologram>`s on hover/held. The ref is the group. |
 | `<Hologram geometry color edgeAngle ...>` | The hologram look for any geometry. |
+| `<Model src look size ... onLoad onError>` / `useModel(src, options)` | Load and render a glTF/GLB (File, Blob, URL, bytes); frees it on unmount or when `src` changes. Group props (`position`...) apply. |
+| `<AdaptiveQuality min max targetFps />` | Adaptive Canvas resolution, inside `<Canvas>`. |
 | `<HandOverlay depth color>` | Glowing 3D hands. |
 | `<VideoBackground video fit mirror>` | The webcam as the scene backdrop (inside `<Canvas>`). Pair with `<HolokitProvider view={{ fit: 'cover' }}>`; changing the provider's `view` updates tracking live. |
 | `useStage()` | The underlying `Stage` (`hovered`, `selected`, `on(...)`), for custom behavior. |
 
 Works under `<React.StrictMode>`: the camera is opened once. `onHoverChange` follows `stage.hovered`: hover only applies while nothing is held, so it ends when a gesture grabs the object and returns on release if the hand is still over it.
+
+## Your own 3D models (glTF / GLB)
+
+```ts
+import { loadModel, createStage, glow } from 'holokit/three'
+
+const model = await loadModel(file, { look: 'hologram' })   // File, Blob, URL string, ArrayBuffer or typed array
+scene.add(model.object)
+stage.add(model.object)                                      // pinch / fist / two-hand work on it like anything else
+```
+
+```tsx
+<Interactive glow>
+  <Model src={file} look="hologram" />                       {/* or a URL; renders once loaded, frees it on unmount */}
+</Interactive>
+```
+
+- **Any model lands at a usable size.** It is centered and scaled so its largest dimension is `size` world units (default 1.5), inside an inner node, so `model.object` itself starts with an identity transform and is yours to move. `center: 'bottom'` rests it on y = 0; `size: false` / `center: false` keep the authored values.
+- **`look`:** `'original'` keeps the model's materials (give the scene lights or an environment map, or PBR materials render dark). `'hologram'` re-skins every static mesh with one shared hologram material plus edge lines (`color`, `edges`, `edgeAngle`, `edgeOpacity`), so `glow(model.object, 0..1)` lights the whole model. Skinned and instanced meshes keep their original material (the hologram shader would freeze them in their bind pose); you get a `warnings` entry and a `console.warn`.
+- **Result:** `{ object, gltf, animations, bounds, stats: { meshes, triangles }, warnings, dispose() }`. Drive `animations` with your own `THREE.AnimationMixer`. Call `dispose()` when you remove the model (`<Model>` does it for you).
+- **Compressed models** (Draco, KTX2, Meshopt): build your own `GLTFLoader` with the decoders attached and pass it as `loader`. They are not bundled, to keep holokit small. `onProgress` and `signal` (AbortSignal) are supported for URLs.
+- **What holokit does not do:** file pickers, upload or hosting. Give it a `File` from `<input type="file">` or a drop event, or any URL you serve.
+- **`.gltf` with external files** (separate `.bin` / textures) can only load from a URL, since a lone `File` can't resolve its siblings; prefer a single `.glb`.
+- **Hit-testing** is per triangle up to 100,000 triangles per object, then per mesh bounding box (see [Performance](#performance)); check `model.stats.triangles`. For exact picking on very heavy meshes, accelerate raycasting with [`three-mesh-bvh`](https://github.com/gkjohnson/three-mesh-bvh).
+
+## Performance
+
+Holographic scenes are mostly **GPU-bound**: the hologram look is transparent and additive, so overlapping layers (and every back face, since it is double-sided) are shaded repeatedly, and a Retina canvas has up to 4x the pixels. What helps, in order:
+
+1. **Adaptive resolution** (on by default in the demos): `adaptivePixelRatio(renderer)` lowers the pixel ratio when the frame rate sags and raises it again when there is room, without oscillating. In R3F: `<AdaptiveQuality />` inside `<Canvas>`. Tunables: `min`, `max`, `targetFps` (default 50).
+2. **Keep an eye on the numbers.** `renderer.info.render.calls` / `.triangles` show draw calls and triangles per frame (the demo prints them next to the frame rate). Every mesh is a draw call, and edge lines double that. `loadModel` reports `stats.triangles`.
+3. **Edge lines are skipped on dense models by default.** `loadModel(..., { look: 'hologram' })` draws edges only for models of up to 20,000 triangles (`edges: true` forces them). Edges cost load time and a draw call per mesh.
+4. **Picking is cheap but scales with triangles.** Hover is re-checked at most every 33 ms (`hoverIntervalMs`), and objects over 100,000 triangles are hit-tested by per-mesh bounding boxes instead of per triangle (`boundsAbove`; or `hit: 'mesh' | 'bounds'` per object). Measured on a laptop-class CPU in Node: about 1.6 ms per hand per hover check for one 74k-triangle mesh with exact picking, under 0.1 ms with many small parts or bounds picking.
+5. **Camera resolution.** The tracker also runs on the GPU. 640x480 is plenty for hands; only ask for 1280x720 if the video is your backdrop.
+6. **Decimate heavy models** before shipping them (glTF-Transform, Blender); a hand-controlled demo rarely needs more than ~50k triangles per model.
+7. **Free what you remove.** `model.dispose()` (or unmounting `<Model>`) releases geometries, materials and textures.
+
+### Removing objects with a gesture
+
+holokit gives you the events; you decide the gesture. A reliable one is dragging the object onto a "bin":
+
+```ts
+let overBin = false
+kit.on('grab:update', (e) => (overBin = pointInside(binElement, e.position)))   // positions are viewport-space 0..1
+stage.on('release', ({ object, interaction }) => {
+  if (interaction === 'grab' && overBin) {
+    scene.remove(object); stage.remove(object); model.dispose()
+  }
+})
+```
+
+In R3F, render the object conditionally (`models.filter(...)`); `<Model>` frees itself on unmount. See `apps/demo` for the complete version (bin that appears while you hold a removable model and lights up when you are over it).
 
 ## Camera, video background and reach
 

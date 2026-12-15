@@ -26,7 +26,7 @@ export interface StageProps extends Omit<StageOptions, 'camera'> {
  * Hit-testing for the <Interactive> objects inside it: a gesture acts on the object under the
  * hand and stays locked to it. Must be inside <Canvas> and <HolokitProvider>.
  */
-export function Stage({ children, pickRadius, hover, translate, rotate, scale, roll, minScale, maxScale }: StageProps) {
+export function Stage({ children, pickRadius, hover, hoverIntervalMs, boundsAbove, translate, rotate, scale, roll, minScale, maxScale }: StageProps) {
   const ctx = useContext(HolokitContext)
   if (!ctx) throw new Error('holokit/r3f: <Stage> must be inside <HolokitProvider>.')
   const camera = useThree((s) => s.camera)
@@ -36,13 +36,13 @@ export function Stage({ children, pickRadius, hover, translate, rotate, scale, r
 
   useEffect(() => {
     if (!kit) return
-    const s = createStage(kit, { camera, pickRadius, hover, translate, rotate, scale, roll, minScale, maxScale })
+    const s = createStage(kit, { camera, pickRadius, hover, hoverIntervalMs, boundsAbove, translate, rotate, scale, roll, minScale, maxScale })
     setStage(s)
     return () => {
       s.dispose()
       setStage(null)
     }
-  }, [kit, camera, pickRadius, hover, translate, rotate, scale, roll, minScale, maxScale])
+  }, [kit, camera, pickRadius, hover, hoverIntervalMs, boundsAbove, translate, rotate, scale, roll, minScale, maxScale])
 
   return <StageContext.Provider value={stage}>{children}</StageContext.Provider>
 }
@@ -87,12 +87,12 @@ export const Interactive = forwardRef<Group, InteractiveProps>(function Interact
   const callbacks = useRef({ onHoverChange, onSelect, onRelease })
   callbacks.current = { onHoverChange, onSelect, onRelease }
   const state = useRef({ hovered: false, held: 0, glow: 0 })
-  const { translate, rotate, scale, roll, minScale, maxScale } = gestures
+  const { translate, rotate, scale, roll, minScale, maxScale, hit } = gestures
 
   useEffect(() => {
     const object = group.current
     if (!stage || !object) return
-    stage.add(object, { translate, rotate, scale, roll, minScale, maxScale })
+    stage.add(object, { translate, rotate, scale, roll, minScale, maxScale, hit })
 
     const offs = [
       stage.on('hover', (e) => {
@@ -118,7 +118,7 @@ export const Interactive = forwardRef<Group, InteractiveProps>(function Interact
       state.current.held = 0
       state.current.hovered = false
     }
-  }, [stage, translate, rotate, scale, roll, minScale, maxScale])
+  }, [stage, translate, rotate, scale, roll, minScale, maxScale, hit])
 
   useFrame(() => {
     if (!glowOn || !group.current) return
