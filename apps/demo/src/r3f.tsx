@@ -1,8 +1,42 @@
 import { Canvas } from '@react-three/fiber'
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { IcosahedronGeometry, TorusGeometry, TorusKnotGeometry, type Group } from 'three'
-import { AdaptiveQuality, HandOverlay, Hologram, HolokitProvider, Interactive, Model, Stage, VideoBackground, useGesture, useHolokitStatus } from 'holokit/r3f'
+import { BoxGeometry, CylinderGeometry, IcosahedronGeometry, SphereGeometry, TorusGeometry, TorusKnotGeometry, type BufferGeometry, type Group } from 'three'
+import { AdaptiveQuality, HandOverlay, Hologram, HolokitProvider, Interactive, Model, Stage, VideoBackground, useGesture, useHolokitStatus, useStage } from 'holokit/r3f'
+
+/** A twelve-part assembly for the exploded view: each part is its own group, so each moves as a whole. */
+const disc = (r: number, h: number) => new CylinderGeometry(r, r, h, 40).rotateX(Math.PI / 2)
+const REACTOR: { geometry: BufferGeometry; color: string; position: [number, number, number]; rotZ?: number }[] = [
+  { geometry: disc(0.62, 0.06), color: '#3b82f6', position: [0, 0, -0.2] },
+  { geometry: new TorusGeometry(0.55, 0.045, 12, 56), color: '#22d3ee', position: [0, 0, -0.1] },
+  ...Array.from({ length: 6 }, (_, k) => {
+    const a = (k / 6) * Math.PI * 2
+    return { geometry: new BoxGeometry(0.3, 0.1, 0.1), color: '#e879f9', position: [Math.cos(a) * 0.34, Math.sin(a) * 0.34, 0] as [number, number, number], rotZ: a }
+  }),
+  { geometry: new SphereGeometry(0.14, 24, 16), color: '#fbbf24', position: [0, 0, 0.02] },
+  { geometry: new TorusGeometry(0.24, 0.025, 10, 40), color: '#fbbf24', position: [0, 0, 0.06] },
+  { geometry: new TorusGeometry(0.46, 0.03, 12, 48), color: '#e0f2fe', position: [0, 0, 0.14] },
+  { geometry: disc(0.64, 0.03), color: '#3b82f6', position: [0, 0, 0.24] },
+]
+
+function Reactor() {
+  return (
+    <group>
+      {REACTOR.map((p, i) => (
+        <group key={i} position={p.position} rotation={[0, 0, p.rotZ ?? 0]}>
+          <Hologram geometry={p.geometry} color={p.color} />
+        </group>
+      ))}
+    </group>
+  )
+}
+
+/** Reassemble every exploded object when you point (rendered inside <Stage>, where useStage works). */
+function ResetOnPoint({ groups }: { groups: React.RefObject<(Group | null)[]> }) {
+  const stage = useStage()
+  useGesture('point:start', () => groups.current.forEach((g) => g && stage?.explodedView(g)?.reset()))
+  return null
+}
 
 interface DroppedModel {
   id: number
@@ -15,6 +49,9 @@ const SHAPES = [
   { color: '#e879f9', x: 0, make: () => new IcosahedronGeometry(0.95, 1) },
   { color: '#fbbf24', x: 2.4, make: () => new TorusGeometry(0.75, 0.28, 24, 64) },
 ]
+
+/** Where each registered object lives: the three shapes, then the reactor. */
+const HOMES: [number, number, number][] = [...SHAPES.map((s): [number, number, number] => [s.x, 0, 0]), [0, 1.55, 0]]
 
 /** The whole 3D scene. Everything holokit-specific is <Stage>, <Interactive>, <HandOverlay>. */
 interface TrashState {
@@ -53,7 +90,7 @@ function Scene({ video, ar, models, trash, onTrash, onRemove }: SceneProps) {
   // Raw gesture events are one hook away: point to reset everything.
   useGesture('point:start', () => {
     groups.current.forEach((g, i) => {
-      g?.position.set(SHAPES[i]!.x, 0, 0)
+      g?.position.set(...(HOMES[i] ?? [0, 0, 0]))
       g?.rotation.set(0, 0, 0)
       g?.scale.setScalar(1)
     })
@@ -65,6 +102,11 @@ function Scene({ video, ar, models, trash, onTrash, onRemove }: SceneProps) {
       <ambientLight intensity={0.6} />
       <directionalLight position={[3, 4, 5]} intensity={2.2} />
       <Stage minScale={0.4} maxScale={3}>
+        <ResetOnPoint groups={groups} />
+        {/* Two fists pulled apart take it apart: `explode` on the object's gestures. */}
+        <Interactive ref={(g) => void (groups.current[SHAPES.length] = g)} position={[0, 1.55, 0]} glow gestures={{ explode: true }}>
+          <Reactor />
+        </Interactive>
         {SHAPES.map((s, i) => (
           <Interactive key={s.color} ref={(g) => void (groups.current[i] = g)} position={[s.x, 0, 0]} glow>
             <Hologram geometry={geometries[i]!} color={s.color} />
@@ -74,8 +116,9 @@ function Scene({ video, ar, models, trash, onTrash, onRemove }: SceneProps) {
         {models.map((m) => (
           <Interactive
             key={m.id}
-            position={[m.x, 1.3, 0]}
+            position={[m.x, -1.5, 0]}
             glow
+            gestures={{ explode: true }}
             onSelect={(i) => {
               if (i !== 'grab') return
               holding.current = true
@@ -153,6 +196,9 @@ function App() {
         </div>
         <div className="panel">
           Drop a <b>.glb</b> file on the page to add it. Pinch it and release over the bin to remove it.
+        </div>
+        <div className="panel">
+          <b>two fists</b> pulled apart over the reactor explode it
         </div>
         <div className="panel">
           <b>pinch</b> drag move · <b>fist</b> drag rotate · <b>two-hand pinch</b> scale/roll · <b>point</b> reset

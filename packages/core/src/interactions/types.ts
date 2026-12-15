@@ -50,4 +50,22 @@ export interface ScaleEvent extends InteractionBase {
   points: { left: Vec2; right: Vec2 }
 }
 
-export type InteractionEvent = GrabEvent | RotateEvent | ScaleEvent
+/** Two fists pulled apart (or pushed together): drives an exploded view. */
+export interface ExplodeEvent extends InteractionBase {
+  type: 'explode'
+  /**
+   * How far the fists have moved apart since the gesture started, in units of the plugin's
+   * `range` (1 = pulled apart by `range` of the viewport width). Negative when pushed together.
+   */
+  amount: number
+  /** Change in `amount` since the previous event. */
+  delta: number
+  /** Current separation of the two fists, in viewport-width units. */
+  distance: number
+  /** Midpoint between the two fists. */
+  center: Vec2
+  /** The two palm centers (useful for hit-testing which object the hands are holding). */
+  points: { left: Vec2; right: Vec2 }
+}
+
+export type InteractionEvent = GrabEvent | RotateEvent | ScaleEvent | ExplodeEvent

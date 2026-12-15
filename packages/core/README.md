@@ -31,6 +31,7 @@ Requires a browser with `getUserMedia` and WebGL, served over **HTTPS or `localh
 | `grab` | one-hand **pinch** + drag | `grab:start/update/end` | position, delta, total (normalized 0–1, x right, y down) |
 | `rotate` | one-hand **fist** + drag | `rotate:start/update/end` | yaw/pitch delta + total, radians |
 | `scale` | **two-hand pinch** | `scale:start/update/end` | scale ratio, roll (radians), center + center delta, both pinch points |
+| `explode` | **two fists** pulled apart | `explode:start/update/end` | `amount` (spread / `range`, negative when pushed together), delta, distance, center, both palm centers |
 
 Underneath sit four raw gestures: `pinch`, `fist`, `open`, `point`, each emitting `<gesture>:start`, `:update`, `:end`.
 
@@ -85,6 +86,7 @@ A plugin with the same name as a preset replaces it. Don't name custom gestures 
 
 | | |
 | --- | --- |
+| `createExplodedView(object, { parts, spread, separation, axis })` | Take an object apart by an `amount` of 0..1; the stage drives it from the two-fist gesture. See [Exploded view](#exploded-view-take-it-apart). |
 | `createStage(kit, { camera, pickRadius, hover })` | **Several objects, hit-tested.** Gestures act on the object under the hand. See [Multiple objects](#multiple-objects-hit-testing). |
 | `control(kit, object, { camera, translate, rotate, scale, roll, minScale, maxScale })` | One object that responds wherever the hands are. Returns `{ dispose() }`. |
 | `handOverlay(kit, scene, { camera, depth, color })` | Draws the tracked hands in 3D. |
@@ -166,6 +168,30 @@ useGesture('fist:start', () => reset())        // any component under the provid
 | `useStage()` | The underlying `Stage` (`hovered`, `selected`, `on(...)`), for custom behavior. |
 
 Works under `<React.StrictMode>`: the camera is opened once. `onHoverChange` follows `stage.hovered`: hover only applies while nothing is held, so it ends when a gesture grabs the object and returns on release if the hand is still over it.
+
+## Exploded view (take it apart)
+
+Hold up **two fists over an object and pull them apart**; its parts slide outward. Push the fists together to reassemble.
+
+```ts
+const stage = createStage(kit, { camera })
+stage.add(model.object, { explode: true })        // opt in per object (or `explode: true` on the stage for all)
+stage.explodedView(model.object)!.amount = 0.5    // or drive it yourself: 0 = assembled, 1 = fully exploded
+```
+```tsx
+<Interactive gestures={{ explode: true }}><Model src={file} /></Interactive>
+```
+
+- **Parts come from the model's hierarchy.** By default `findParts` walks down any chain of single-child wrapper nodes (scene roots, armatures...) to the first node that branches and takes its children, counting only subtrees that contain a mesh (so edge lines, lights and empty groups are ignored). A model that is one mesh has a single part and can't be exploded. Choose parts yourself with `explode: { parts: (root) => [...] }`; `findParts` is exported if you want to build on it.
+- **Parts keep their edge lines** with them under the hologram look (this is why `loadModel` does not merge meshes).
+- **Options:** `spread` (how far parts travel relative to their distance from the center, default 1.5), `separation` (extra travel as a fraction of the model's size so central parts still separate, default 0.15), `axis: 'radial' | 'x' | 'y' | 'z'` (pull apart along one axis of the model instead).
+- **It works in the model's own frame.** However you have moved, rotated or scaled the model, it explodes the same way.
+- **The amount follows the fists.** It is the amount when the gesture started plus the fists' separation change, so there is no dead zone after overshooting, and the next gesture continues from wherever the model was left.
+- **Sensitivity:** `presets: { explode: { range: 0.5 } }` is how far apart (as a fraction of the viewport width) the fists must move for a full explosion. `presets: { explode: false }` turns the gesture off.
+- **Which object?** The one under the middle of the two fists, else under either fist; it stays locked until you let go (the stage emits `select` / `release` with `interaction: 'explode'`).
+- `stage.explodedView(object)` returns the view (`parts`, `amount`, `reset()`), or `null` if the object didn't opt in or has fewer than 2 parts. The view is built on first use, and rebuilt if the object's parts change (e.g. a model finishes loading). `createExplodedView(object, options)` also works without a stage.
+- **Without a stage,** listen to `explode:update` yourself and set `view.amount = base + e.amount`.
+- **Caveats:** exploding moves node positions, so it can fight an animation clip that also drives those nodes; skinned meshes are best left alone. Removing an object from the stage leaves it in its current pose (call `view.reset()` first if you want it assembled).
 
 ## Your own 3D models (glTF / GLB)
 
@@ -305,7 +331,7 @@ By default the WASM runtime loads from jsDelivr and the model from Google's stor
 - An "OK sign" pinch can also register partly as `open`; disambiguate in your handler or redefine a gesture.
 - Gesture thresholds are tuned for a front webcam at arm's length at 4:3; use `camera: { minConfidence }` and `kit.gesture(...)` to adapt.
 - Hit-testing raycasts against meshes only (not lines or points), and uses the camera you pass in; it assumes the scene is rendered full-viewport.
-- Not yet: a gesture recorder for custom poses (planned).
+- Not yet: a gesture recorder for custom poses (planned), and grabbing a single part out of an exploded model (planned).
 
 ## License
 

@@ -19,3 +19,4 @@ export {
   type QualityController,
   type QualityOptions,
 } from './quality'
+export { createExplodedView, findParts, type ExplodedView, type ExplodeViewOptions } from './explode'

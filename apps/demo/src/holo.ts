@@ -1,8 +1,12 @@
 import { Holokit, type InputSource } from 'holokit'
-import { adaptivePixelRatio, createHologram, createStage, glow, handOverlay, loadModel, videoBackground, type VideoBackground } from 'holokit/three'
+import { adaptivePixelRatio, createHologram, createStage, findParts, glow, handOverlay, loadModel, videoBackground, type VideoBackground } from 'holokit/three'
 import { MockSource, makeFrame, makeHand } from 'holokit/testing'
 import {
   AmbientLight,
+  BoxGeometry,
+  CylinderGeometry,
+  Group,
+  SphereGeometry,
   DirectionalLight,
   Color,
   Fog,
@@ -63,6 +67,35 @@ const items: Item[] = [
   scene.add(object)
   return { name, object, glow: 0, homeX: x, homeY: 0 }
 })
+
+/** A small multi-part assembly (twelve separate parts), so the exploded view has something to take apart. */
+function buildReactor(): Group {
+  const reactor = new Group()
+  const part = (geometry: Parameters<typeof createHologram>[0], color: number, x: number, y: number, z: number, rotZ = 0) => {
+    const wrapper = new Group()
+    wrapper.position.set(x, y, z)
+    wrapper.rotation.z = rotZ
+    wrapper.add(createHologram(geometry, { color }))
+    reactor.add(wrapper)
+  }
+  const disc = (r: number, h: number) => new CylinderGeometry(r, r, h, 40).rotateX(Math.PI / 2)
+  part(disc(0.62, 0.06), 0x3b82f6, 0, 0, -0.2) // back plate
+  part(new TorusGeometry(0.55, 0.045, 12, 56), 0x22d3ee, 0, 0, -0.1) // housing ring
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2
+    part(new BoxGeometry(0.3, 0.1, 0.1), 0xe879f9, Math.cos(a) * 0.34, Math.sin(a) * 0.34, 0, a) // coils
+  }
+  part(new SphereGeometry(0.14, 24, 16), 0xfbbf24, 0, 0, 0.02) // core
+  part(new TorusGeometry(0.24, 0.025, 10, 40), 0xfbbf24, 0, 0, 0.06) // inner ring
+  part(new TorusGeometry(0.46, 0.03, 12, 48), 0xe0f2fe, 0, 0, 0.14) // front ring
+  part(disc(0.64, 0.03), 0x3b82f6, 0, 0, 0.24) // front plate
+  return reactor
+}
+const reactor = buildReactor()
+reactor.position.set(0, 1.55, 0)
+scene.add(reactor)
+items.push({ name: 'reactor', object: reactor, glow: 0, homeX: 0, homeY: 1.55 })
+
 const byObject = new Map<Object3D, Item>(items.map((i) => [i.object, i]))
 
 function resize() {
@@ -126,7 +159,7 @@ async function begin(source?: InputSource) {
 
   // Gestures act on the object under the hand, and stay locked to it until released.
   const stage = createStage(kit, { camera, minScale: 0.4, maxScale: 3 })
-  for (const item of items) stage.add(item.object)
+  for (const item of items) stage.add(item.object, { explode: item.name === 'reactor' }) // two fists pulled apart take it apart
   handOverlay(kit, scene, { camera, depth: 3 })
 
   const refresh = () => {
@@ -142,6 +175,7 @@ async function begin(source?: InputSource) {
 
   kit.on('point:start', () => {
     for (const item of items) {
+      stage.explodedView(item.object)?.reset()
       item.object.position.set(item.homeX, item.homeY, 0)
       item.object.rotation.set(0, 0, 0)
       item.object.scale.setScalar(1)
@@ -160,13 +194,14 @@ async function begin(source?: InputSource) {
     try {
       const model = await loadModel(file, { look: dropLook.checked ? 'hologram' : 'original', color: [0x4ade80, 0xf87171, 0xa78bfa][items.length % 3] })
       const homeX = (Math.random() - 0.5) * 3.2
-      model.object.position.set(homeX, 1.3, 0)
+      model.object.position.set(homeX, -1.5, 0)
       scene.add(model.object)
-      stage.add(model.object)
-      const item: Item = { name: file.name, object: model.object, glow: 0, homeX, homeY: 1.3, dispose: model.dispose }
+      stage.add(model.object, { explode: true })
+      const item: Item = { name: file.name, object: model.object, glow: 0, homeX, homeY: -1.5, dispose: model.dispose }
       items.push(item)
       byObject.set(model.object, item)
-      dropEl.textContent = `Added ${file.name} (${model.stats.triangles.toLocaleString()} triangles). Drop another.`
+      const parts = findParts(model.object).length
+      dropEl.textContent = `Added ${file.name} (${model.stats.triangles.toLocaleString()} triangles, ${parts} part${parts === 1 ? '' : 's'}${parts > 1 ? ': pull two fists apart over it to explode it' : ''}).`
     } catch (err) {
       dropEl.textContent = `Could not load ${file.name}: ${err instanceof Error ? err.message : String(err)}`
     }
