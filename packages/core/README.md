@@ -88,6 +88,7 @@ A plugin with the same name as a preset replaces it. Don't name custom gestures 
 | `createStage(kit, { camera, pickRadius, hover })` | **Several objects, hit-tested.** Gestures act on the object under the hand. See [Multiple objects](#multiple-objects-hit-testing). |
 | `control(kit, object, { camera, translate, rotate, scale, roll, minScale, maxScale })` | One object that responds wherever the hands are. Returns `{ dispose() }`. |
 | `handOverlay(kit, scene, { camera, depth, color })` | Draws the tracked hands in 3D. |
+| `videoBackground(scene, video, { fit, mirror })` | Webcam video as the scene background (`'cover'` or `'stretch'`); returns `{ dispose() }`. |
 | `createHologram(geometry, { color })` / `hologramMaterial()` | Fresnel + scanline hologram look. `glow(hologram, 0..1)` brightens it for hover/selected feedback. |
 | `screenToWorld(camera, nx, ny, depth)` | Map a normalized hand position onto the plane `depth` units in front of the camera. |
 
@@ -157,9 +158,57 @@ useGesture('fist:start', () => reset())        // any component under the provid
 | `<Interactive glow gestures onHoverChange onSelect onRelease {...groupProps}>` | A `<group>` that responds to gestures under the hand. `gestures` takes the per-object options (`{ translate, rotate, scale, roll, minScale, maxScale }`); it is one prop because `scale` already means the group's scale. `glow` brightens `<Hologram>`s on hover/held. The ref is the group. |
 | `<Hologram geometry color edgeAngle ...>` | The hologram look for any geometry. |
 | `<HandOverlay depth color>` | Glowing 3D hands. |
+| `<VideoBackground video fit mirror>` | The webcam as the scene backdrop (inside `<Canvas>`). Pair with `<HolokitProvider view={{ fit: 'cover' }}>`; changing the provider's `view` updates tracking live. |
 | `useStage()` | The underlying `Stage` (`hovered`, `selected`, `on(...)`), for custom behavior. |
 
 Works under `<React.StrictMode>`: the camera is opened once. `onHoverChange` follows `stage.hovered`: hover only applies while nothing is held, so it ends when a gesture grabs the object and returns on release if the hand is still over it.
+
+## Camera, video background and reach
+
+### Choosing the camera
+
+```ts
+import { listCameras } from 'holokit'
+
+const cams = await listCameras()      // [{ deviceId, label }]; labels are blank until camera permission was granted once
+await Holokit.start({
+  video,
+  camera: { deviceId: cams[1]?.deviceId, width: 1280, height: 720, frameRate: 30 },   // or facingMode: 'environment'
+})
+```
+
+`deviceId` wins over `facingMode` and must exist (it fails loudly if the camera is unplugged). The default is the front camera at 640x480; use 1280x720 when the video is your backdrop. To switch cameras, restart (change the provider `key`, or toggle `enabled`).
+
+### AR: your camera as the backdrop
+
+```ts
+const kit = await Holokit.start({ video, camera: { width: 1280, height: 720 }, view: { fit: 'cover' } })
+const bg = videoBackground(scene, video)       // from 'holokit/three'; bg.dispose() to remove
+```
+
+```tsx
+<HolokitProvider video={video} view={{ fit: 'cover' }}>
+  <Canvas><VideoBackground video={video} /> ...</Canvas>
+</HolokitProvider>
+```
+
+A `cover`-fit video in a wide window is cropped, so hand positions must go through the same crop or hands and objects drift apart. `view: { fit: 'cover' }` does exactly that, and `videoBackground` uses the matching texture crop (a test checks the two agree across aspect ratios). `videoBackground` follows resizes on its own; it mirrors the video by default to match the mirrored hand coordinates. Prefer plain CSS? Put a mirrored `<video style="object-fit: cover; transform: scaleX(-1)">` behind a transparent canvas (`alpha: true`): `fit: 'cover'` is the same mapping.
+
+### View options and reach
+
+```ts
+view: {
+  fit: 'stretch' | 'cover' | 'contain',   // how the camera image sits in the viewport (default 'stretch')
+  aspect: () => camera.aspect,            // viewport width/height; function re-read every frame (R3F: automatic)
+  imageAspect: 4 / 3,                     // only for sources that don't report their image size
+  zone: 0.7,                              // "reach": the middle 70% of the camera image maps to the whole screen
+}
+kit.setView({ zone: 0.6 })                // change at runtime; kit.view reads it
+```
+
+- **Everything you receive is in viewport space** (frames, `onFrame`, event positions, `hand` on gesture events), while **gestures are always classified on the raw camera image**, so a view never changes which gestures fire.
+- **Reach** (`zone`) means smaller hand movements cross the screen, which is much easier on the arm. It amplifies motion, so use it when the camera video is *not* shown aligned behind the scene (e.g. a small picture-in-picture). With a video backdrop keep it at 1, or the hand would no longer sit over its own image.
+- With a `view`, the two-hand scale/roll default to the viewport aspect automatically.
 
 ## Testing without a camera
 
@@ -177,7 +226,8 @@ source.push(makeFrame(0, makeHand('pinch')))     // poses: open | fist | pinch |
 ```ts
 Holokit.start({
   video,                                  // <video> to attach the webcam to (optional)
-  camera: { mirror: true, numHands: 2, wasmPath, modelPath, minConfidence: 0.5 },
+  camera: { deviceId, facingMode, width, height, frameRate, mirror: true, numHands: 2, wasmPath, modelPath, minConfidence: 0.5 },
+  view: { fit, aspect, zone },            // see "Camera, video background and reach" (default: image stretched over the viewport)
   source,                                 // custom InputSource (mock, recording...), replaces the camera
   smoothing: { minCutoff: 1.2, beta: 12 }, // One Euro filter, or false
   builtins: true,                         // pinch/fist/open/point
@@ -197,7 +247,7 @@ By default the WASM runtime loads from jsDelivr and the model from Google's stor
 
 - Tracks at most one hand per label: two detections with the same handedness collapse into one.
 - An "OK sign" pinch can also register partly as `open`; disambiguate in your handler or redefine a gesture.
-- Thresholds are tuned for a front webcam at arm's length; use `camera: { minConfidence }` and `kit.gesture(...)` to adapt.
+- Gesture thresholds are tuned for a front webcam at arm's length at 4:3; use `camera: { minConfidence }` and `kit.gesture(...)` to adapt.
 - Hit-testing raycasts against meshes only (not lines or points), and uses the camera you pass in; it assumes the scene is rendered full-viewport.
 - Not yet: a gesture recorder for custom poses (planned).
 

@@ -1,5 +1,5 @@
 import { Holokit, type InputSource } from 'holokit'
-import { createHologram, createStage, glow, handOverlay } from 'holokit/three'
+import { createHologram, createStage, glow, handOverlay, videoBackground, type VideoBackground } from 'holokit/three'
 import { MockSource, makeFrame, makeHand } from 'holokit/testing'
 import {
   AmbientLight,
@@ -88,8 +88,8 @@ async function begin(source?: InputSource) {
   statusEl.textContent = source ? 'Starting…' : 'Loading model and requesting camera…'
   try {
     kit = await Holokit.start({
-      ...(source ? { source } : { video: cam }),
-      presets: { scale: { aspect: () => camera.aspect } }, // hands map onto the full viewport
+      ...(source ? { source } : { video: cam, camera: { width: 1280, height: 720 } }),
+      view: { aspect: () => camera.aspect }, // hands map onto the full viewport
     })
   } catch (err) {
     statusEl.classList.add('err')
@@ -99,7 +99,6 @@ async function begin(source?: InputSource) {
     return
   }
   $('start').hidden = true
-  if (!source) cam.classList.add('on')
 
   // Gestures act on the object under the hand, and stay locked to it until released.
   const stage = createStage(kit, { camera, minScale: 0.4, maxScale: 3 })
@@ -124,6 +123,25 @@ async function begin(source?: InputSource) {
       item.object.scale.setScalar(1)
     }
   })
+
+  // View: AR background (camera as the backdrop) and reach (interaction zone).
+  const arBox = $<HTMLInputElement>('ar')
+  const reach = $<HTMLInputElement>('reach')
+  let bg: VideoBackground | null = null
+  const applyView = () => {
+    const ar = arBox.checked
+    reach.disabled = ar // reach would pull the hand off its own video image
+    $('reachVal').textContent = `${ar ? 100 : reach.value}%`
+    kit!.setView({ fit: ar ? 'cover' : 'stretch', zone: ar ? 1 : Number(reach.value) / 100 })
+    if (ar && !bg) bg = videoBackground(scene, cam)
+    if (!ar && bg) (bg.dispose(), (bg = null))
+    cam.classList.toggle('on', !ar && !source) // picture-in-picture only when not the backdrop
+    floor.visible = !ar
+  }
+  arBox.disabled = !!source // the synthetic hand has no camera image
+  arBox.addEventListener('change', applyView)
+  reach.addEventListener('input', applyView)
+  applyView()
 
   // Preset toggles: the same API a developer would use to opt out of a behavior.
   document.querySelectorAll<HTMLInputElement>('input[data-preset]').forEach((box) => {

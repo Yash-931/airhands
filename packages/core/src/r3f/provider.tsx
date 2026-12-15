@@ -1,3 +1,4 @@
+import { useThree } from '@react-three/fiber'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode, type RefObject } from 'react'
 import { Holokit, type HolokitOptions } from '../holokit'
 import type { GesturePhase, GestureEvent } from '../gestures/engine'
@@ -18,6 +19,9 @@ export interface HolokitContextValue {
 export const HolokitContext = createContext<HolokitContextValue | null>(null)
 
 export interface HolokitProviderProps extends Omit<HolokitOptions, 'video' | 'source'> {
+  // `view` (inherited) maps the camera image onto your viewport: `{ fit: 'cover' }` for a video
+  // background, `{ zone: 0.7 }` for reach. Its viewport aspect defaults to the Canvas's, and
+  // changing `view` after start updates tracking live.
   /** The <video> the webcam attaches to (element or ref). Optional: a hidden one is created otherwise. */
   video?: RefObject<HTMLVideoElement | null> | HTMLVideoElement | null
   /** Use your own input (mock, recording...) instead of the camera. */
@@ -65,8 +69,9 @@ export function HolokitProvider({ video, source, enabled = true, onReady, onErro
     const timer = setTimeout(() => {
       const { options: o, video: v } = latest.current
       const presets = withViewportAspect(o.presets, aspect)
+      const view = o.view && { aspect: () => aspect.current, ...o.view }
       const element = isRef(v) ? v.current : v
-      Holokit.start({ ...o, presets, source, video: element ?? undefined })
+      Holokit.start({ ...o, presets, view, source, video: element ?? undefined })
         .then((k) => {
           if (cancelled) return k.stop()
           started = k
@@ -92,6 +97,14 @@ export function HolokitProvider({ video, source, enabled = true, onReady, onErro
     }
   }, [enabled, source])
 
+  // Apply later changes to `view` to the running kit.
+  const view = options.view
+  const zoneKey = typeof view?.zone === 'object' ? JSON.stringify(view.zone) : view?.zone
+  useEffect(() => {
+    if (kit && view) kit.setView({ aspect: () => aspect.current, ...view })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kit, view?.fit, view?.aspect, view?.imageAspect, zoneKey])
+
   const value = useMemo(() => ({ kit, status, error, aspect }), [kit, status, error])
   return <HolokitContext.Provider value={value}>{children}</HolokitContext.Provider>
 }
@@ -102,6 +115,16 @@ function withViewportAspect(presets: HolokitOptions['presets'], aspect: MutableR
   const p = presets === true || presets === undefined ? {} : presets
   if (p.scale === false) return p
   return { ...p, scale: { aspect: () => aspect.current, ...p.scale } }
+}
+
+/** Keep the provider's shared viewport aspect ratio in sync with the Canvas. Call from inside <Canvas>. */
+export function useSyncViewportAspect(): void {
+  const ctx = useContext(HolokitContext)
+  const size = useThree((s) => s.size)
+  const aspect = ctx?.aspect
+  useEffect(() => {
+    if (aspect && size.width > 0 && size.height > 0) aspect.current = size.width / size.height
+  }, [aspect, size.width, size.height])
 }
 
 function useContextValue(): HolokitContextValue {

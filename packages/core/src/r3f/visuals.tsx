@@ -1,9 +1,10 @@
 import { useThree } from '@react-three/fiber'
-import { forwardRef, useContext, useEffect, useMemo } from 'react'
+import { forwardRef, useContext, useEffect, useMemo, type RefObject } from 'react'
 import type { BufferGeometry, Group } from 'three'
 import { createHologram, type HologramOptions } from '../three/hologram'
 import { handOverlay, type HandOverlayOptions } from '../three/overlay'
-import { HolokitContext } from './provider'
+import { videoBackground, type VideoBackgroundOptions } from '../three/video-background'
+import { HolokitContext, useSyncViewportAspect } from './provider'
 
 export type HandOverlayProps = Omit<HandOverlayOptions, 'camera'>
 
@@ -14,6 +15,7 @@ export function HandOverlay({ depth, color, activeColor, pointSize }: HandOverla
   const camera = useThree((s) => s.camera)
   const scene = useThree((s) => s.scene)
   const { kit } = ctx
+  useSyncViewportAspect()
 
   useEffect(() => {
     if (!kit) return
@@ -53,3 +55,30 @@ export const Hologram = forwardRef<Group, HologramProps>(function Hologram({ geo
   )
   return <primitive ref={ref} object={object} />
 })
+
+export interface VideoBackgroundProps extends VideoBackgroundOptions {
+  /** The same <video> you gave <HolokitProvider> (ref or element). */
+  video: RefObject<HTMLVideoElement | null> | HTMLVideoElement | null
+}
+
+/**
+ * Shows the webcam video behind your 3D scene. Pair with `<HolokitProvider view={{ fit: 'cover' }}>`
+ * so hands line up with the video. Place inside <Canvas>.
+ *
+ *     <HolokitProvider video={ref} view={{ fit: 'cover' }}>
+ *       <Canvas><VideoBackground video={ref} />...</Canvas>
+ *     </HolokitProvider>
+ */
+export function VideoBackground({ video, fit, mirror }: VideoBackgroundProps) {
+  const scene = useThree((s) => s.scene)
+  useSyncViewportAspect()
+
+  useEffect(() => {
+    const element = video && 'current' in video ? video.current : video
+    if (!element) return
+    const bg = videoBackground(scene, element, { fit, mirror })
+    return () => bg.dispose()
+  }, [scene, video, fit, mirror])
+
+  return null
+}

@@ -3,7 +3,7 @@ import { StrictMode, createRef, type ReactElement } from 'react'
 import { BoxGeometry, Group, type Mesh, type Scene, type ShaderMaterial } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { pinchPoint, type Holokit, type Vec2 } from '../src'
-import { HandOverlay, Hologram, HolokitProvider, Interactive, Stage, useGesture, useHolokit, useHolokitStatus } from '../src/r3f'
+import { HandOverlay, Hologram, HolokitProvider, Interactive, Stage, VideoBackground, useGesture, useHolokit, useHolokitStatus } from '../src/r3f'
 import { MockSource, makeFrame, makeHand, type Pose } from '../src/testing'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -266,5 +266,92 @@ describe('<HandOverlay>', () => {
 
     await renderer.unmount()
     expect(overlays()).toHaveLength(0)
+  })
+})
+
+describe('view and <VideoBackground>', () => {
+  const fakeVideo = {
+    videoWidth: 1280,
+    videoHeight: 720,
+    readyState: 0,
+    requestVideoFrameCallback: () => 1,
+    cancelVideoFrameCallback: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  } as unknown as HTMLVideoElement
+
+  it('shows the video as the scene background and restores it on unmount', async () => {
+    const { renderer } = await mount((s) => (
+      <HolokitProvider source={s} {...providerProps}>
+        <VideoBackground video={fakeVideo} />
+      </HolokitProvider>
+    ))
+    const three = renderer.scene.instance as Scene
+    expect((three.background as { isVideoTexture?: boolean } | null)?.isVideoTexture).toBe(true)
+    await renderer.unmount()
+    expect(three.background).toBeNull()
+  })
+
+  it('applies the provider view prop, defaults its aspect to the canvas, and follows changes', async () => {
+    let kit: Holokit | null = null
+    function Probe() {
+      kit = useHolokit()
+      return null
+    }
+    const source = new CountingSource()
+    const tree = (fit: 'cover' | 'contain') => (
+      <HolokitProvider source={source} view={{ fit }} {...providerProps}>
+        <Probe />
+      </HolokitProvider>
+    )
+    const renderer = await ReactThreeTestRenderer.create(tree('cover'))
+    await settle()
+    expect(kit!.view.fit).toBe('cover')
+    expect(typeof kit!.view.aspect).toBe('function') // shared canvas aspect unless you set your own
+
+    await renderer.update(tree('contain'))
+    await settle()
+    expect(kit!.view.fit).toBe('contain')
+  })
+
+  it('maps hands through the view so Interactive objects follow the video, not the raw image', async () => {
+    // Wide video in a (default) wide canvas with cover: the mapped pinch point differs from the raw one.
+    const ref = createRef<Group>()
+    const source = new CountingSource()
+    const renderer = await ReactThreeTestRenderer.create(
+      <HolokitProvider source={source} view={{ fit: 'cover', imageAspect: 4 / 3, aspect: 2 }} {...providerProps}>
+        <Stage>
+          <Interactive ref={ref}>
+            <mesh geometry={box} />
+          </Interactive>
+        </Stage>
+      </HolokitProvider>,
+    )
+    await settle()
+    let t = 0
+    const push = (...hands: ReturnType<typeof makeHand>[]) => source.push(makeFrame((t += 16), ...hands))
+    // Image 4:3 covering a 2:1 viewport crops top/bottom: vertical image offsets are amplified (x1.5).
+    push(at(CENTER))
+    push(at({ x: 0.5, y: 0.5 + 0.04 }))
+    const moved = ref.current!.position.y
+    expect(moved).toBeLessThan(0)
+
+    const source2 = new CountingSource()
+    const ref2 = createRef<Group>()
+    await ReactThreeTestRenderer.create(
+      <HolokitProvider source={source2} {...providerProps}>
+        <Stage>
+          <Interactive ref={ref2}>
+            <mesh geometry={box} />
+          </Interactive>
+        </Stage>
+      </HolokitProvider>,
+    )
+    await settle()
+    let t2 = 0
+    source2.push(makeFrame((t2 += 16), at(CENTER)))
+    source2.push(makeFrame((t2 += 16), at({ x: 0.5, y: 0.54 })))
+    // Same hand motion moves the object ~1.5x further with the cropping view.
+    expect(Math.abs(moved) / Math.abs(ref2.current!.position.y)).toBeCloseTo(1.5, 1)
   })
 })
