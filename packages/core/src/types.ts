@@ -20,6 +20,8 @@ export interface Frame {
   /** Milliseconds, monotonic. */
   timestamp: number
   hands: Hand[]
+  /** Pixel size of the image the landmarks are normalized to. Sources should set it so view mapping knows the aspect ratio. */
+  size?: { width: number; height: number }
 }
 
 /** Anything that produces frames of hand landmarks: a camera, a recording, a test mock. */

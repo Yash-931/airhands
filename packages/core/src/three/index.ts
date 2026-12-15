@@ -10,3 +10,4 @@ export {
   type StageInteraction,
 } from './stage'
 export { screenToWorld, depthOf } from './project'
+export { videoBackground, type VideoBackground, type VideoBackgroundOptions } from './video-background'

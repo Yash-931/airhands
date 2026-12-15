@@ -9,6 +9,7 @@ import type { GrabEvent, InteractionEvent, RotateEvent, ScaleEvent } from './int
 import { CameraSource, type CameraSourceOptions } from './input/camera'
 import type { Plugin } from './plugin'
 import type { Frame, Handedness, InputSource } from './types'
+import { createViewMapper, type ViewMapper, type ViewOptions } from './view'
 
 /** Everything `on('*')` can deliver. Gesture events have a `gesture` field; interactions have `type`. */
 export type HolokitEvent = GestureEvent | InteractionEvent
@@ -37,6 +38,12 @@ export interface HolokitOptions {
   presets?: boolean | PresetOptions
   /** Extra plugins to install. */
   plugins?: Plugin[]
+  /**
+   * How the camera image maps onto your viewport (fit, reach). Gestures are always classified on
+   * the raw image; everything you receive (frames, event positions, interactions) is in viewport
+   * space. Default: the image is stretched over the viewport. Change later with `kit.setView`.
+   */
+  view?: ViewOptions
 }
 
 export type GestureOptions = Omit<GestureDefinition, 'name' | 'classify'>
@@ -56,6 +63,9 @@ export class Holokit {
   private latest: Frame = { timestamp: 0, hands: [] }
   private plugins = new Map<string, PluginEntry>()
   private disabledPlugins = new Map<string, Plugin>()
+  private viewOptions: ViewOptions
+  private mapper: ViewMapper
+  private imageSize: Frame['size']
 
   private constructor(
     private source: InputSource,
@@ -63,7 +73,12 @@ export class Holokit {
   ) {
     this.engine = new GestureEngine({ builtins: options.builtins, lostGraceMs: options.lostGraceMs })
     this.smoother = options.smoothing === false ? null : new HandSmoother(options.smoothing)
-    this.engine.on('*', (e) => this.bus.emit(`${e.gesture}:${e.phase}`, e))
+    this.viewOptions = { ...options.view }
+    this.mapper = createViewMapper(this.viewOptions)
+    // Gesture events carry the hand in viewport space, like every other frame you receive.
+    this.engine.on('*', (e) =>
+      this.bus.emit(`${e.gesture}:${e.phase}`, this.mapper.identity ? e : { ...e, hand: this.mapper.mapHand(e.hand, this.imageSize) }),
+    )
   }
 
   static async start(options: HolokitOptions = {}): Promise<Holokit> {
@@ -75,7 +90,11 @@ export class Holokit {
       const p: PresetOptions = presets === true ? {} : presets
       if (p.grab !== false) kit.use(grabPlugin())
       if (p.rotate !== false) kit.use(rotatePlugin(p.rotate))
-      if (p.scale !== false) kit.use(scalePlugin(p.scale))
+      if (p.scale !== false) {
+        // In viewport space, two-hand scale/roll must measure with the viewport's aspect ratio.
+        const scale = options.view && p.scale?.aspect === undefined ? { ...p.scale, aspect: () => kit.viewAspect() } : p.scale
+        kit.use(scalePlugin(scale))
+      }
     }
     for (const plugin of options.plugins ?? []) kit.use(plugin)
 
@@ -106,7 +125,24 @@ export class Holokit {
     this.bus.emit(event, payload)
   }
 
-  /** Subscribe to every smoothed frame (for overlays and interactions). */
+  /** The current view options (a copy). */
+  get view(): ViewOptions {
+    return { ...this.viewOptions }
+  }
+
+  /** Change how the camera image maps onto the viewport, e.g. `kit.setView({ fit: 'cover' })` or `{ zone: 0.7 }`. */
+  setView(patch: ViewOptions): this {
+    this.viewOptions = { ...this.viewOptions, ...patch }
+    this.mapper = createViewMapper(this.viewOptions)
+    return this
+  }
+
+  /** The viewport aspect ratio currently used for view mapping. */
+  viewAspect(): number {
+    return this.mapper.viewAspect()
+  }
+
+  /** Subscribe to every smoothed frame, in viewport space (for overlays and interactions). */
   onFrame(cb: (frame: Frame) => void): () => void {
     return this.frames.on('frame', cb)
   }
@@ -158,7 +194,7 @@ export class Holokit {
     return this.engine.isActive(name, handedness)
   }
 
-  /** Latest smoothed frame. */
+  /** Latest smoothed frame, in viewport space. */
   get frame(): Frame {
     return this.latest
   }
@@ -174,9 +210,11 @@ export class Holokit {
   }
 
   private handleFrame(raw: Frame): void {
-    const frame = this.smoother ? this.smoother.smooth(raw) : raw
+    const image = this.smoother ? this.smoother.smooth(raw) : raw
+    this.imageSize = image.size
+    this.engine.process(image) // classify on the raw image, where thresholds were tuned
+    const frame = this.mapper.mapFrame(image)
     this.latest = frame
-    this.engine.process(frame)
     this.frames.emit('frame', frame)
   }
 }

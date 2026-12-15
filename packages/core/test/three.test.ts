@@ -1,7 +1,7 @@
-import { BoxGeometry, Group, Object3D, PerspectiveCamera, Points, ShaderMaterial, Vector3, type BufferAttribute } from 'three'
+import { BoxGeometry, Color, Group, Object3D, PerspectiveCamera, Points, Scene, ShaderMaterial, Vector3, type BufferAttribute } from 'three'
 import { describe, expect, it } from 'vitest'
-import { Holokit } from '../src'
-import { control, createHologram, depthOf, handOverlay, hologramMaterial, screenToWorld } from '../src/three'
+import { Holokit, createViewMapper } from '../src'
+import { control, createHologram, depthOf, handOverlay, hologramMaterial, screenToWorld, videoBackground } from '../src/three'
 import { MockSource, makeFrame, makeHand } from '../src/testing'
 
 // Camera 5 units back looking down -Z. Half-height of the view at depth 5:
@@ -182,5 +182,100 @@ describe('hologram', () => {
     expect(m.uniforms.uTime!.value).toBe(0)
     ;(m.onBeforeRender as unknown as () => void)()
     expect(m.uniforms.uTime!.value).toBeGreaterThan(0)
+  })
+})
+
+describe('videoBackground', () => {
+  const fakeVideo = (w: number, h: number) =>
+    ({
+      videoWidth: w,
+      videoHeight: h,
+      readyState: 0,
+      requestVideoFrameCallback: () => 1,
+      cancelVideoFrameCallback: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }) as unknown as HTMLVideoElement
+
+  /** Simulate the renderer calling the scene hook with a camera of the given aspect. */
+  const render = (scene: Scene, aspect: number) =>
+    (scene.onBeforeRender as unknown as (r: unknown, s: Scene, c: unknown) => void).call(scene, {}, scene, { aspect })
+
+  it('sets the scene background and restores everything on dispose', () => {
+    const scene = new Scene()
+    const prior = new Color(0x123456)
+    scene.background = prior
+    const chained: string[] = []
+    scene.onBeforeRender = () => void chained.push('prior hook')
+
+    const bg = videoBackground(scene, fakeVideo(1280, 720))
+    expect(scene.background).toBe(bg.texture)
+    render(scene, 1)
+    expect(chained).toEqual(['prior hook']) // the existing hook still runs
+
+    bg.dispose()
+    expect(scene.background).toBe(prior)
+    render(scene, 1)
+    expect(chained).toEqual(['prior hook', 'prior hook'])
+  })
+
+  it('cover + mirror: crops a wide video to the middle band and flips it', () => {
+    const scene = new Scene()
+    const { texture } = videoBackground(scene, fakeVideo(1280, 720))
+    render(scene, 1)
+    const rx = 1 / (16 / 9)
+    expect(texture.repeat.x).toBeCloseTo(-rx, 9)
+    expect(texture.repeat.y).toBe(1)
+    // Left edge of the screen shows the right edge of the band, and vice versa.
+    expect(texture.offset.x + texture.repeat.x * 0).toBeCloseTo(0.5 + rx / 2, 9)
+    expect(texture.offset.x + texture.repeat.x * 1).toBeCloseTo(0.5 - rx / 2, 9)
+  })
+
+  it('cover without mirror, tall video, stretch, and re-fitting when the viewport changes', () => {
+    const scene = new Scene()
+    const plain = videoBackground(scene, fakeVideo(1280, 720), { mirror: false })
+    render(scene, 1)
+    expect(plain.texture.repeat.x).toBeCloseTo(1 / (16 / 9), 9)
+    expect(plain.texture.offset.x).toBeCloseTo((1 - 1 / (16 / 9)) / 2, 9)
+    render(scene, 16 / 9) // same aspect as the video: nothing cropped
+    expect(plain.texture.repeat.x).toBeCloseTo(1, 9)
+    expect(plain.texture.offset.x).toBeCloseTo(0, 9)
+    plain.dispose()
+
+    const tall = videoBackground(scene, fakeVideo(720, 1280), { mirror: false })
+    render(scene, 16 / 9)
+    expect(tall.texture.repeat.y).toBeCloseTo(9 / 16 / (16 / 9), 9)
+    expect(tall.texture.repeat.x).toBe(1)
+    tall.dispose()
+
+    const stretch = videoBackground(scene, fakeVideo(1280, 720), { fit: 'stretch' })
+    render(scene, 1)
+    expect(stretch.texture.repeat.x).toBe(-1)
+    expect(stretch.texture.offset.x).toBe(1)
+  })
+
+  it('stays aligned with the hand view mapping: a landmark lands on the pixel it points at', () => {
+    for (const [vw, vh, aspect] of [
+      [1280, 720, 1],
+      [1280, 720, 16 / 10],
+      [640, 480, 16 / 9],
+      [720, 1280, 16 / 9],
+      [1280, 720, 21 / 9],
+    ] as const) {
+      const scene = new Scene()
+      const { texture } = videoBackground(scene, fakeVideo(vw, vh))
+      render(scene, aspect)
+      const mapper = createViewMapper({ fit: 'cover', aspect })
+
+      for (const [xm, ym] of [[0.5, 0.5], [0.3, 0.6], [0.8, 0.2], [0.42, 0.9]] as const) {
+        // Landmarks are mirrored (xm = 1 - x_raw). The viewport position the mapper gives them...
+        const view = mapper.mapPoint({ x: xm, y: ym }, { width: vw, height: vh })
+        // ...must be where the mirrored texture shows that very pixel (screen y is down, texture v is up).
+        const shownRawX = texture.offset.x + texture.repeat.x * view.x
+        const shownRawV = texture.offset.y + texture.repeat.y * (1 - view.y)
+        expect(1 - shownRawX, `${vw}x${vh} in ${aspect}`).toBeCloseTo(xm, 6)
+        expect(1 - shownRawV, `${vw}x${vh} in ${aspect}`).toBeCloseTo(ym, 6)
+      }
+    }
   })
 })

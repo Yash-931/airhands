@@ -4,8 +4,17 @@ import type { Frame, Hand, Handedness, InputSource } from '../types'
 export interface CameraSourceOptions {
   /** Video element to use/attach the stream to. One is created (detached) if omitted. */
   video?: HTMLVideoElement
-  /** Flip x so coordinates match a mirrored (selfie) display. Default true. */
+  /** Flip x so coordinates match a mirrored (selfie) display. Default true, except for `facingMode: 'environment'`. */
   mirror?: boolean
+  /** Use a specific camera (see `listCameras()`). Takes precedence over `facingMode`. */
+  deviceId?: string
+  /** Front (`'user'`, default) or back (`'environment'`) camera. */
+  facingMode?: 'user' | 'environment'
+  /** Preferred capture size in pixels. Default 640x480; use 1280x720 for a video background. */
+  width?: number
+  height?: number
+  /** Preferred frame rate. */
+  frameRate?: number
   /** Max hands to track. Default 2. */
   numHands?: number
   /** URL of the MediaPipe WASM directory. Defaults to the jsDelivr CDN. */
@@ -14,6 +23,27 @@ export interface CameraSourceOptions {
   modelPath?: string
   /** Minimum detection/tracking confidence. Default 0.5. */
   minConfidence?: number
+}
+
+/** Camera constraints for getUserMedia. A given `deviceId` wins over `facingMode` and is required (fails if unplugged). */
+export function buildConstraints(options: CameraSourceOptions = {}): MediaStreamConstraints {
+  const video: MediaTrackConstraints = { width: options.width ?? 640, height: options.height ?? 480 }
+  if (options.deviceId) video.deviceId = { exact: options.deviceId }
+  else video.facingMode = options.facingMode ?? 'user'
+  if (options.frameRate) video.frameRate = options.frameRate
+  return { video, audio: false }
+}
+
+export interface CameraInfo {
+  deviceId: string
+  /** Empty until the user has granted camera permission once. */
+  label: string
+}
+
+/** The video input devices. Labels are blank until camera permission has been granted. */
+export async function listCameras(): Promise<CameraInfo[]> {
+  const devices = await navigator.mediaDevices.enumerateDevices()
+  return devices.filter((d) => d.kind === 'videoinput').map((d) => ({ deviceId: d.deviceId, label: d.label }))
 }
 
 const DEFAULT_WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm'
@@ -52,10 +82,7 @@ export class CameraSource implements InputSource {
     })
 
     if (!this.video.srcObject) {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: 640, height: 480, facingMode: 'user' },
-        audio: false,
-      })
+      this.stream = await navigator.mediaDevices.getUserMedia(buildConstraints(this.options))
       this.video.srcObject = this.stream
     }
     this.video.muted = true
@@ -91,7 +118,7 @@ export class CameraSource implements InputSource {
       landmarks: { x: number; y: number; z: number }[][]
       handedness: { categoryName: string; score: number }[][]
     }
-    const mirror = this.options.mirror ?? true
+    const mirror = this.options.mirror ?? this.options.facingMode !== 'environment'
 
     const hands: Hand[] = result.landmarks.map((lms, i) => {
       const cat = result.handedness[i]?.[0]
@@ -104,6 +131,6 @@ export class CameraSource implements InputSource {
         landmarks: lms.map((p) => ({ x: mirror ? 1 - p.x : p.x, y: p.y, z: p.z })),
       }
     })
-    this.emitter.emit('frame', { timestamp: now, hands })
+    this.emitter.emit('frame', { timestamp: now, hands, size: { width: v.videoWidth, height: v.videoHeight } })
   }
 }

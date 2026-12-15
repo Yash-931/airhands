@@ -32,6 +32,8 @@
       .help { color: var(--dim); font-size: 12px; line-height: 1.7; }
       .help b { color: var(--cyan); font-weight: normal; }
       a { color: var(--dim); }
+      input[type=range] { accent-color: var(--cyan); flex: 1; min-width: 0; }
+      input:disabled { opacity: .4; }
     </style>
   </head>
   <body>
@@ -45,6 +47,11 @@
         <label><input type="checkbox" data-preset="grab" checked /> grab <span class="k">pinch + drag</span></label>
         <label><input type="checkbox" data-preset="rotate" checked /> rotate <span class="k">fist + drag</span></label>
         <label><input type="checkbox" data-preset="scale" checked /> scale / roll <span class="k">2-hand pinch</span></label>
+      </div>
+      <div class="panel">
+        <h2>View</h2>
+        <label><input type="checkbox" id="ar" /> AR background <span class="k">camera as backdrop</span></label>
+        <label>reach <input type="range" id="reach" min="50" max="100" value="100" /> <span class="k" id="reachVal">100%</span></label>
       </div>
       <div class="panel">
         <h2>Active gestures</h2>

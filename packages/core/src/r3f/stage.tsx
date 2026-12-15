@@ -9,7 +9,7 @@ import {
   type StageObjectOptions,
   type StageOptions,
 } from '../three/stage'
-import { HolokitContext } from './provider'
+import { HolokitContext, useSyncViewportAspect } from './provider'
 
 const StageContext = createContext<StageApi | null>(null)
 
@@ -30,14 +30,9 @@ export function Stage({ children, pickRadius, hover, translate, rotate, scale, r
   const ctx = useContext(HolokitContext)
   if (!ctx) throw new Error('holokit/r3f: <Stage> must be inside <HolokitProvider>.')
   const camera = useThree((s) => s.camera)
-  const size = useThree((s) => s.size)
   const [stage, setStage] = useState<StageApi | null>(null)
-  const { kit, aspect } = ctx
-
-  // Two-hand scale/roll needs the viewport's aspect ratio.
-  useEffect(() => {
-    if (size.width > 0 && size.height > 0) aspect.current = size.width / size.height
-  }, [size.width, size.height, aspect])
+  const { kit } = ctx
+  useSyncViewportAspect() // two-hand scale/roll and view mapping need the viewport's aspect ratio
 
   useEffect(() => {
     if (!kit) return
