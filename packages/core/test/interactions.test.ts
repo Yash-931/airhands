@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Holokit, type GrabEvent, type Plugin, type RotateEvent, type ScaleEvent } from '../src'
+import { Holokit, type ExplodeEvent, type GrabEvent, type Plugin, type RotateEvent, type ScaleEvent } from '../src'
 import { MockSource, makeFrame, makeHand } from '../src/testing'
 
 async function setup(options: Parameters<typeof Holokit.start>[0] = {}) {
@@ -205,5 +205,120 @@ describe('plugins and overrides', () => {
     kit.on('pinch:start', () => seen.push('pinch'))
     source.push(makeFrame(0, makeHand('pinch')))
     expect(seen).toEqual(['pinch'])
+  })
+})
+
+describe('explode (two fists pulled apart)', () => {
+  async function explodeKit(presets: Parameters<typeof Holokit.start>[0] extends infer O ? (O extends { presets?: infer P } ? P : never) : never = {}) {
+    const source = new MockSource()
+    const kit = await Holokit.start({
+      source,
+      smoothing: false,
+      presets: typeof presets === 'object' ? { rotate: { gain: 1 }, explode: { aspect: 1, range: 0.5 }, ...presets } : presets,
+    })
+    const log: string[] = []
+    kit.on('*', (e) => {
+      if ('type' in e) log.push(`${e.type}:${e.phase}`)
+    })
+    return { source, kit, log }
+  }
+  const fists = (t: number, spread: number, lift = 0) =>
+    makeFrame(
+      t,
+      makeHand('fist', { handedness: 'Left', dx: -spread, dy: -lift }),
+      makeHand('fist', { handedness: 'Right', dx: spread, dy: lift }),
+    )
+
+  it('starts when both fists are held, and reports amount as spread / range', async () => {
+    const { source, kit } = await explodeKit()
+    const events: ExplodeEvent[] = []
+    kit.on('explode:start', (e) => events.push(e))
+    kit.on('explode:update', (e) => events.push(e))
+    kit.on('explode:end', (e) => events.push(e))
+
+    source.push(fists(0, 0.1)) // fists are debounced (80ms)
+    source.push(fists(100, 0.1)) // starts: 0.2 apart
+    source.push(fists(116, 0.2)) // 0.4 apart: +0.2 of the width = 0.4 of the range
+    source.push(fists(132, 0.3)) // 0.6 apart
+    expect(events.map((e) => e.phase)).toEqual(['start', 'update', 'update'])
+    expect(events[0]!.amount).toBe(0)
+    expect(events[1]!.amount).toBeCloseTo(0.4, 6)
+    expect(events[1]!.delta).toBeCloseTo(0.4, 6)
+    expect(events[2]!.amount).toBeCloseTo(0.8, 6)
+    expect(events[2]!.delta).toBeCloseTo(0.4, 6)
+    expect(events[2]!.distance).toBeCloseTo(0.6, 6)
+    expect(events[2]!.points.left.x).toBeLessThan(events[2]!.points.right.x)
+
+    source.push(makeFrame(148, makeHand('open', { handedness: 'Left' }), makeHand('fist', { handedness: 'Right', dx: 0.3 })))
+    expect(events.at(-1)!.phase).toBe('end')
+  })
+
+  it('goes negative when the fists are pushed together', async () => {
+    const { source, kit } = await explodeKit()
+    let amount = 0
+    kit.on('explode:update', (e) => (amount = e.amount))
+    source.push(fists(0, 0.2))
+    source.push(fists(100, 0.2))
+    source.push(fists(116, 0.1))
+    expect(amount).toBeCloseTo(-0.4, 6)
+  })
+
+  it('range sets the sensitivity', async () => {
+    const { source, kit } = await explodeKit({ explode: { aspect: 1, range: 0.2 } })
+    let amount = 0
+    kit.on('explode:update', (e) => (amount = e.amount))
+    source.push(fists(0, 0.1))
+    source.push(fists(100, 0.1))
+    source.push(fists(116, 0.2)) // 0.2 apart more, over a range of 0.2: a full 1
+    expect(amount).toBeCloseTo(1, 6)
+  })
+
+  it('one fist rotates; the second fist hands over to explode, and back', async () => {
+    const { source, log } = await explodeKit()
+    const left = (t: number) => makeFrame(t, makeHand('fist', { handedness: 'Left', dx: -0.1 }))
+    source.push(left(0))
+    source.push(left(100))
+    expect(log).toEqual(['rotate:start'])
+    source.push(fists(116, 0.1)) // the second fist is debounced too (80ms) ...
+    source.push(fists(200, 0.1)) // ... so it only counts from here
+    expect(log).toContain('rotate:end')
+    expect(log).toContain('explode:start')
+    // releasing one fist ends explode and rotate takes the other
+    source.push(makeFrame(216, makeHand('fist', { handedness: 'Left', dx: -0.1 }), makeHand('open', { handedness: 'Right', dx: 0.1 })))
+    expect(log).toContain('explode:end')
+    expect(log.filter((l) => l === 'rotate:start')).toHaveLength(2)
+  })
+
+  it('pinches never explode, and two-hand pinch is still scale', async () => {
+    const { source, log } = await explodeKit()
+    source.push(
+      makeFrame(0, makeHand('pinch', { handedness: 'Left', dx: -0.1 }), makeHand('pinch', { handedness: 'Right', dx: 0.1 })),
+    )
+    expect(log).toEqual(['scale:start'])
+  })
+
+  it('holds through a brief dropout and ends when the grace period passes', async () => {
+    const { source, log } = await explodeKit()
+    source.push(fists(0, 0.1))
+    source.push(fists(100, 0.1))
+    source.push(makeFrame(116)) // both hands lost for a frame
+    source.push(fists(132, 0.15))
+    expect(log.filter((l) => l === 'explode:start')).toHaveLength(1)
+    expect(log).not.toContain('explode:end')
+    source.push(makeFrame(600))
+    expect(log).toContain('explode:end')
+  })
+
+  it('can be turned off, and disabled at runtime', async () => {
+    const off = await explodeKit({ explode: false })
+    off.source.push(fists(0, 0.1))
+    off.source.push(fists(100, 0.1))
+    expect(off.log.some((l) => l.startsWith('explode'))).toBe(false)
+
+    const { source, kit, log } = await explodeKit()
+    source.push(fists(0, 0.1))
+    source.push(fists(100, 0.1))
+    kit.disable('explode')
+    expect(log).toContain('explode:end')
   })
 })

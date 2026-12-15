@@ -2,6 +2,7 @@ import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Sphe
 import { describe, expect, it } from 'vitest'
 import { Holokit, palmCenter, pinchPoint, type Vec2 } from '../src'
 import { createStage, type StageEvents } from '../src/three'
+import type { ExplodedView } from '../src/three'
 import { MockSource, makeFrame, makeHand, type Pose } from '../src/testing'
 
 const camera = new PerspectiveCamera(50, 1, 0.1, 100)
@@ -21,9 +22,9 @@ function pinchAt(p: Vec2, pose: Pose = 'pinch', handedness: 'Left' | 'Right' = '
   return makeHand(pose, { handedness, dx: p.x - base.x, dy: p.y - base.y })
 }
 /** A fist whose palm center sits at `p`. */
-function fistAt(p: Vec2) {
+function fistAt(p: Vec2, handedness: 'Left' | 'Right' = 'Right') {
   const base = palmCenter(makeHand('fist'))
-  return makeHand('fist', { dx: p.x - base.x, dy: p.y - base.y })
+  return makeHand('fist', { handedness, dx: p.x - base.x, dy: p.y - base.y })
 }
 
 const box = (x: number, y: number, z = 0) => {
@@ -35,7 +36,7 @@ const box = (x: number, y: number, z = 0) => {
 
 async function setup(stageOptions: Partial<Parameters<typeof createStage>[1]> = {}) {
   const source = new MockSource()
-  const kit = await Holokit.start({ source, smoothing: false, presets: { rotate: { gain: 1 }, scale: { aspect: 1 } } })
+  const kit = await Holokit.start({ source, smoothing: false, presets: { rotate: { gain: 1 }, scale: { aspect: 1 }, explode: { aspect: 1, range: 0.5 } } })
   const stage = createStage(kit, { camera, ...stageOptions })
   let t = 0
   // Frames are 40ms apart: hover is re-checked at most every 33ms by default.
@@ -389,5 +390,172 @@ describe('stage: bounds hit-testing for dense objects', () => {
     s.visible = false
     push(pinchAt(img(2, 0)))
     expect(stage.selected.size).toBe(0)
+  })
+})
+
+describe('stage: exploded view (two fists pulled apart)', () => {
+  /** A center part plus four around it, so the middle of the screen is always over the object. */
+  function assembly(): { root: Object3D; parts: Mesh[] } {
+    const root = new Object3D()
+    const parts = ([[0, 0, 0], [0.9, 0, 0], [-0.9, 0, 0], [0, 0.9, 0], [0, -0.9, 0]] as const).map(([x, y, z]) => {
+      const m = box(x, y, z)
+      root.add(m)
+      return m
+    })
+    root.updateMatrixWorld(true)
+    return { root, parts }
+  }
+  const middle = img(0, 0)
+  /** Both fists at the same height, `spread` either side of the object. Fists need 80ms before they count. */
+  const fists = (spread: number) => [fistAt({ x: middle.x - spread, y: middle.y }, 'Left'), fistAt({ x: middle.x + spread, y: middle.y }, 'Right')]
+  const hold = (push: (...h: ReturnType<typeof makeHand>[]) => void, spread: number) => {
+    push(...fists(spread))
+    push(...fists(spread))
+    push(...fists(spread)) // 80ms in: the gesture starts
+  }
+
+  it('explodes an object as the fists move apart, and collapses it as they come together', async () => {
+    const { stage, push } = await setup()
+    const { root, parts } = assembly()
+    stage.add(root, { explode: true })
+
+    hold(push, 0.05)
+    expect([...stage.selected]).toEqual([root])
+    const view = stage.explodedView(root)!
+    expect(view.parts).toHaveLength(5)
+    expect(view.amount).toBe(0)
+
+    push(...fists(0.15)) // 0.2 further apart over a range of 0.5
+    expect(view.amount).toBeCloseTo(0.4, 5)
+    expect(parts[1]!.position.x).toBeGreaterThan(0.9) // the right part moved right
+    expect(parts[2]!.position.x).toBeLessThan(-0.9)
+
+    push(...fists(0.1)) // back in by 0.1
+    expect(view.amount).toBeCloseTo(0.2, 5)
+  })
+
+  it('keeps the explosion on release, and the next gesture continues from there', async () => {
+    const { stage, push } = await setup()
+    const { root } = assembly()
+    stage.add(root, { explode: true })
+
+    hold(push, 0.05)
+    push(...fists(0.15)) // 0.4
+    push(makeHand('open', { handedness: 'Left' }), makeHand('open', { handedness: 'Right' })) // let go
+    expect(stage.selected.size).toBe(0)
+    expect(stage.explodedView(root)!.amount).toBeCloseTo(0.4, 5)
+
+    hold(push, 0.05)
+    push(...fists(0.15)) // another +0.4
+    expect(stage.explodedView(root)!.amount).toBeCloseTo(0.8, 5)
+    push(...fists(0.45)) // far past full
+    expect(stage.explodedView(root)!.amount).toBe(1)
+    // The amount follows the fists, not a running total: closing them again comes straight back down,
+    // with no dead zone from having overshot. It began at 0.4 with the fists 0.1 apart, so touching = 0.4 - 0.2.
+    push(...fists(0.0))
+    expect(stage.explodedView(root)!.amount).toBeCloseTo(0.2, 5)
+  })
+
+  it('collapses to fully assembled (clamped at 0) when the fists come together from far apart', async () => {
+    const { stage, push } = await setup()
+    const { root, parts } = assembly()
+    stage.add(root, { explode: true })
+    stage.explodedView(root)!.amount = 0.4
+    hold(push, 0.3) // fists 0.6 apart
+    push(...fists(0)) // together: 0.4 - 1.2, clamped
+    expect(stage.explodedView(root)!.amount).toBe(0)
+    expect(parts[1]!.position.x).toBe(0.9)
+  })
+
+  it('emits select / release with the explode interaction', async () => {
+    const { stage, push } = await setup()
+    const { root } = assembly()
+    stage.add(root, { explode: true })
+    const log: string[] = []
+    stage.on('select', (e: StageEvents['select']) => log.push(`select ${e.interaction}`))
+    stage.on('release', (e: StageEvents['release']) => log.push(`release ${e.interaction}`))
+    hold(push, 0.05)
+    push(makeHand('open', { handedness: 'Left' }), makeHand('open', { handedness: 'Right' }))
+    expect(log).toEqual(['select explode', 'release explode'])
+  })
+
+  it('ignores objects that did not opt in, and models with a single part', async () => {
+    const { stage, push } = await setup()
+    const plain = assembly()
+    stage.add(plain.root) // no explode option
+    hold(push, 0.05)
+    expect(stage.selected.size).toBe(0)
+    expect(stage.explodedView(plain.root)).toBeNull()
+    push(makeHand('open', { handedness: 'Left' }), makeHand('open', { handedness: 'Right' }))
+
+    const single = box(0, 0)
+    stage.remove(plain.root).add(single, { explode: true })
+    hold(push, 0.05)
+    expect(stage.selected.size).toBe(0) // nothing to take apart
+  })
+
+  it('does not interfere with one-hand rotate', async () => {
+    const { stage, push } = await setup()
+    const { root } = assembly()
+    stage.add(root, { explode: true })
+    push(fistAt(middle, 'Right'))
+    push(fistAt(middle, 'Right'))
+    push(fistAt(middle, 'Right'))
+    push(fistAt({ x: middle.x + 0.05, y: middle.y }, 'Right'))
+    expect([...stage.selected]).toEqual([root])
+    expect(root.rotation.y).toBeGreaterThan(0)
+    expect(stage.explodedView(root)!.amount).toBe(0)
+  })
+
+  it('picks up parts that arrive after the object was registered (e.g. a model that finishes loading)', async () => {
+    const { stage, push } = await setup()
+    const root = new Object3D()
+    stage.add(root, { explode: true }) // empty for now
+    hold(push, 0.05)
+    expect(stage.selected.size).toBe(0)
+    push(makeHand('open', { handedness: 'Left' }), makeHand('open', { handedness: 'Right' }))
+
+    const late = assembly()
+    for (const p of [...late.root.children]) root.add(p)
+    root.updateMatrixWorld(true)
+    hold(push, 0.05)
+    expect([...stage.selected]).toEqual([root])
+    push(...fists(0.15))
+    expect(stage.explodedView(root)!.amount).toBeCloseTo(0.4, 5)
+  })
+
+  it('explodedView() is a handle apps can drive themselves; remove() leaves the pose alone', async () => {
+    const { stage } = await setup()
+    const { root, parts } = assembly()
+    stage.add(root, { explode: { axis: 'y' } })
+    const view: ExplodedView = stage.explodedView(root)!
+    view.amount = 1
+    expect(parts[3]!.position.y).toBeGreaterThan(0.9)
+    expect(parts[1]!.position.x).toBe(0.9) // axis y: x untouched
+    stage.remove(root)
+    expect(parts[3]!.position.y).toBeGreaterThan(0.9)
+    expect(stage.explodedView(root)).toBeNull()
+  })
+
+  it('stage-wide explode default applies to every object', async () => {
+    const { stage, push } = await setup({ explode: true })
+    const { root } = assembly()
+    stage.add(root)
+    hold(push, 0.05)
+    expect([...stage.selected]).toEqual([root])
+  })
+})
+
+describe('stage: structure that changes after registration', () => {
+  it("re-evaluates 'auto' hit-testing when a dense model finishes loading", async () => {
+    const { stage, push } = await setup({ pickRadius: 0, boundsAbove: 100 })
+    const holder = new Object3D()
+    stage.add(holder) // empty: exact picking
+    const dense = new Mesh(new SphereGeometry(0.5, 16, 12), new MeshBasicMaterial()) // 352 triangles > 100
+    holder.add(dense)
+    holder.updateMatrixWorld(true)
+    // The corner of the sphere's bounding box: only the coarse (bounds) test hits it.
+    push(pinchAt(img(0.45, 0.45)))
+    expect(stage.selected.has(holder)).toBe(true)
   })
 })

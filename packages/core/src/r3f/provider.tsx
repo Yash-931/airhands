@@ -2,7 +2,7 @@ import { useThree } from '@react-three/fiber'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode, type RefObject } from 'react'
 import { Holokit, type HolokitOptions } from '../holokit'
 import type { GesturePhase, GestureEvent } from '../gestures/engine'
-import type { GrabEvent, RotateEvent, ScaleEvent } from '../interactions/types'
+import type { ExplodeEvent, GrabEvent, RotateEvent, ScaleEvent } from '../interactions/types'
 import type { HolokitEvent } from '../holokit'
 import type { InputSource } from '../types'
 
@@ -154,6 +154,7 @@ export function useHolokitStatus(): { status: HolokitStatus; error: Error | null
 export function useGesture(event: `grab:${GesturePhase}`, cb: (e: GrabEvent) => void): void
 export function useGesture(event: `rotate:${GesturePhase}`, cb: (e: RotateEvent) => void): void
 export function useGesture(event: `scale:${GesturePhase}`, cb: (e: ScaleEvent) => void): void
+export function useGesture(event: `explode:${GesturePhase}`, cb: (e: ExplodeEvent) => void): void
 export function useGesture(event: '*', cb: (e: HolokitEvent) => void): void
 export function useGesture(event: string, cb: (e: GestureEvent) => void): void
 export function useGesture(event: string, cb: (e: never) => void): void {

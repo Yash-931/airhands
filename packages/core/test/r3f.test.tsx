@@ -3,7 +3,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer'
 import { StrictMode, createRef, type ReactElement } from 'react'
 import { BoxGeometry, Group, Vector3, type Mesh, type Scene, type ShaderMaterial } from 'three'
 import { describe, expect, it, vi } from 'vitest'
-import { pinchPoint, type Holokit, type Vec2 } from '../src'
+import { palmCenter, pinchPoint, type Holokit, type Vec2 } from '../src'
 import { AdaptiveQuality, HandOverlay, Hologram, HolokitProvider, Interactive, Model, Stage, VideoBackground, useGesture, useHolokit, useHolokitStatus } from '../src/r3f'
 import type { LoadedModel } from '../src/three'
 import { makeGlb } from './glb'
@@ -479,5 +479,63 @@ describe('<AdaptiveQuality>', () => {
     expect(dpr).toBeLessThan(start)
     expect(dpr).toBeGreaterThanOrEqual(0.5)
     spy.mockRestore()
+  })
+})
+
+describe('exploded view through <Interactive>', () => {
+  const fist = (handedness: 'Left' | 'Right', dx: number) => {
+    const base = palmCenter(makeHand('fist'))
+    return makeHand('fist', { handedness, dx: 0.5 + dx - base.x, dy: 0.5 - base.y })
+  }
+  const fists = (spread: number) => [fist('Left', -spread), fist('Right', spread)]
+
+  const assembly = (ref: React.Ref<Group>, gestures?: { explode?: boolean }) => (s: MockSource) => (
+    <HolokitProvider source={s} {...providerProps} presets={{ explode: { aspect: 1, range: 0.5 } }}>
+      <Stage>
+        <Interactive ref={ref} gestures={gestures}>
+          <group>
+            <mesh geometry={box} />
+            <mesh geometry={box} position={[1.5, 0, 0]} />
+            <mesh geometry={box} position={[-1.5, 0, 0]} />
+          </group>
+        </Interactive>
+      </Stage>
+    </HolokitProvider>
+  )
+
+  it('two fists pulled apart separate the parts, and the selection reports the explode interaction', async () => {
+    const ref = createRef<Group>()
+    const log: string[] = []
+    const { push } = await mount((s) => (
+      <HolokitProvider source={s} {...providerProps} presets={{ explode: { aspect: 1, range: 0.5 } }}>
+        <Stage>
+          <Interactive ref={ref} gestures={{ explode: true }} onSelect={(i) => log.push(`select ${i}`)} onRelease={(i) => log.push(`release ${i}`)}>
+            <group>
+              <mesh geometry={box} />
+              <mesh geometry={box} position={[1.5, 0, 0]} />
+              <mesh geometry={box} position={[-1.5, 0, 0]} />
+            </group>
+          </Interactive>
+        </Stage>
+      </HolokitProvider>
+    ))
+    const parts = ref.current!.children[0]!.children
+    push(...fists(0.05))
+    push(...fists(0.05))
+    push(...fists(0.05)) // 80ms in: the gesture starts
+    push(...fists(0.15))
+    expect(parts[1]!.position.x).toBeGreaterThan(1.5)
+    expect(parts[2]!.position.x).toBeLessThan(-1.5)
+    push(makeHand('open', { handedness: 'Left' }), makeHand('open', { handedness: 'Right' }))
+    expect(log).toEqual(['select explode', 'release explode'])
+  })
+
+  it('does nothing unless the object opts in', async () => {
+    const ref = createRef<Group>()
+    const { push } = await mount(assembly(ref))
+    const parts = ref.current!.children[0]!.children
+    for (let i = 0; i < 3; i++) push(...fists(0.05))
+    push(...fists(0.2))
+    expect(parts[1]!.position.x).toBe(1.5)
   })
 })

@@ -2,10 +2,11 @@ import { Emitter } from './emitter'
 import { HandSmoother, type OneEuroOptions } from './filter/one-euro'
 import { BUILTIN_GESTURES, GestureEngine, type GestureDefinition, type GestureEvent, type GesturePhase } from './gestures/engine'
 import type { Classifier } from './gestures/classifiers'
+import { explodePlugin, type ExplodeOptions } from './interactions/explode'
 import { grabPlugin } from './interactions/grab'
 import { rotatePlugin, type RotateOptions } from './interactions/rotate'
 import { scalePlugin, type ScaleOptions } from './interactions/scale'
-import type { GrabEvent, InteractionEvent, RotateEvent, ScaleEvent } from './interactions/types'
+import type { ExplodeEvent, GrabEvent, InteractionEvent, RotateEvent, ScaleEvent } from './interactions/types'
 import { CameraSource, type CameraSourceOptions } from './input/camera'
 import type { Plugin } from './plugin'
 import type { Frame, Handedness, InputSource } from './types'
@@ -21,6 +22,8 @@ export interface PresetOptions {
   rotate?: false | RotateOptions
   /** Two-hand pinch scale/roll. */
   scale?: false | ScaleOptions
+  /** Two-fist pull-apart for exploded views. Only produces events; `createStage` acts on them. */
+  explode?: false | ExplodeOptions
 }
 
 export interface HolokitOptions {
@@ -95,6 +98,10 @@ export class Holokit {
         const scale = options.view && p.scale?.aspect === undefined ? { ...p.scale, aspect: () => kit.viewAspect() } : p.scale
         kit.use(scalePlugin(scale))
       }
+      if (p.explode !== false) {
+        const explode = options.view && p.explode?.aspect === undefined ? { ...p.explode, aspect: () => kit.viewAspect() } : p.explode
+        kit.use(explodePlugin(explode))
+      }
     }
     for (const plugin of options.plugins ?? []) kit.use(plugin)
 
@@ -104,12 +111,13 @@ export class Holokit {
   }
 
   /**
-   * Listen to events. Interactions: `'grab:start|update|end'`, `'rotate:...'`, `'scale:...'`.
+   * Listen to events. Interactions: `'grab:start|update|end'`, `'rotate:...'`, `'scale:...'`, `'explode:...'`.
    * Gestures: `'pinch:start'`, `'fist:end'`, ... Everything: `'*'`.
    */
   on(event: `grab:${GesturePhase}`, cb: (e: GrabEvent) => void): () => void
   on(event: `rotate:${GesturePhase}`, cb: (e: RotateEvent) => void): () => void
   on(event: `scale:${GesturePhase}`, cb: (e: ScaleEvent) => void): () => void
+  on(event: `explode:${GesturePhase}`, cb: (e: ExplodeEvent) => void): () => void
   on(event: '*', cb: (e: HolokitEvent) => void): () => void
   on(event: string, cb: (e: GestureEvent) => void): () => void
   on(event: string, cb: (e: never) => void): () => void {

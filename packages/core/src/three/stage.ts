@@ -1,5 +1,6 @@
 import { Box3, Raycaster, Vector2, Vector3, type Camera, type Mesh, type Object3D, type PerspectiveCamera } from 'three'
 import { Emitter } from '../emitter'
+import { createExplodedView, type ExplodedView, type ExplodeViewOptions } from './explode'
 import type { Holokit } from '../holokit'
 import { pinchPoint } from '../interactions/geometry'
 import type { Vec2 } from '../interactions/types'
@@ -19,6 +20,12 @@ export interface StageObjectOptions {
    * `'auto'`: exact, unless the object has more than the stage's `boundsAbove` triangles.
    */
   hit?: 'auto' | 'mesh' | 'bounds'
+  /**
+   * Let two fists pulled apart take this object apart (an exploded view). `true` for the defaults,
+   * or options (`parts`, `spread`, `separation`, `axis`). Needs a model with several parts.
+   * Default false.
+   */
+  explode?: boolean | ExplodeViewOptions
 }
 
 export interface StageOptions extends StageObjectOptions {
@@ -36,7 +43,7 @@ export interface StageOptions extends StageObjectOptions {
   boundsAbove?: number
 }
 
-export type StageInteraction = 'grab' | 'rotate' | 'scale'
+export type StageInteraction = 'grab' | 'rotate' | 'scale' | 'explode'
 
 export interface StageEvents {
   /** The object under the hand changed (`object` is null when the hand left all objects). */
@@ -55,17 +62,40 @@ export interface Stage {
   readonly hovered: Object3D | null
   /** Objects currently held by a gesture. */
   readonly selected: ReadonlySet<Object3D>
+  /**
+   * The exploded view of an object registered with `explode`, created on first use, or `null` if
+   * it has no explode option or fewer than 2 parts. Read or set `.amount` (0..1) from your own code.
+   */
+  explodedView(object: Object3D): ExplodedView | null
   on<K extends keyof StageEvents>(event: K, cb: (e: StageEvents[K]) => void): () => void
   /** Unhook from the kit and release anything held. */
   dispose(): void
 }
 
-type Resolved = Required<Omit<StageObjectOptions, 'hit'>>
+type Resolved = Required<Omit<StageObjectOptions, 'hit' | 'explode'>> & { explode: false | ExplodeViewOptions }
 
 interface Entry extends Resolved {
+  hit: 'auto' | 'mesh' | 'bounds'
   mode: 'mesh' | 'bounds'
-  /** Meshes under the object, for bounds hit-testing (captured when added). */
+  /** Meshes under the object, for bounds hit-testing. Re-collected when the object's structure changes. */
   meshes: Mesh[]
+  /** Structure signature (descendant count) the above was collected at. */
+  nodes: number
+  view?: ExplodedView
+  viewNodes?: number
+}
+
+const resolveExplode = (v: StageObjectOptions['explode']): false | ExplodeViewOptions => (v === true ? {} : v || false)
+
+function nodeCount(root: Object3D): number {
+  let n = 0
+  const stack: Object3D[] = [root]
+  while (stack.length > 0) {
+    const o = stack.pop()!
+    n++
+    for (const c of o.children) stack.push(c)
+  }
+  return n
 }
 
 const isMesh = (o: Object3D): o is Mesh => (o as Mesh).isMesh === true
@@ -105,6 +135,7 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
     roll: options.roll ?? true,
     minScale: options.minScale ?? 0.1,
     maxScale: options.maxScale ?? 10,
+    explode: resolveExplode(options.explode),
   }
 
   const objects = new Map<Object3D, Entry>()
@@ -121,6 +152,7 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
 
   const held = new Map<StageInteraction, Object3D>()
   let hovered: Object3D | null = null
+  let explodeBase = 0
 
   const emit = <K extends keyof StageEvents>(e: StageEvents[K]) => events.emit(e.type, e)
 
@@ -128,6 +160,37 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
   const root = (hit: Object3D): Object3D | null => {
     for (let p: Object3D | null = hit; p; p = p.parent) if (objects.has(p)) return p
     return null
+  }
+
+  /** Re-collect an object's meshes if its structure changed since it was added (e.g. a model finished loading). */
+  const refresh = (object: Object3D, entry: Entry): boolean => {
+    const nodes = nodeCount(object)
+    if (nodes === entry.nodes) return false
+    const { meshes, triangles } = collect(object)
+    entry.nodes = nodes
+    entry.meshes = meshes
+    const mode = entry.hit === 'auto' ? (triangles > boundsAbove ? 'bounds' : 'mesh') : entry.hit
+    const modeChanged = mode !== entry.mode
+    entry.mode = mode
+    return modeChanged
+  }
+
+  /** The exploded view for an object, (re)built if the object's parts changed. */
+  const viewFor = (object: Object3D, entry: Entry): ExplodedView | null => {
+    if (!entry.explode) return null
+    refresh(object, entry)
+    if (entry.view && entry.viewNodes === entry.nodes) return entry.view
+    const previous = entry.view?.amount ?? 0
+    entry.view?.dispose() // back to assembled first, so the new view measures the rest pose
+    const view = createExplodedView(object, entry.explode)
+    if (view.parts.length < 2) {
+      entry.view = undefined
+      return null
+    }
+    view.amount = previous
+    entry.view = view
+    entry.viewNodes = entry.nodes
+    return view
   }
 
   const rebuild = () => {
@@ -172,7 +235,12 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
 
   /** The nearest registered object under a normalized image point, or null. */
   const pick = (p: Vec2): Object3D | null => {
-    for (const o of objects.keys()) o.updateWorldMatrix(true, true)
+    let changed = false
+    for (const [o, entry] of objects) {
+      o.updateWorldMatrix(true, true)
+      changed = refresh(o, entry) || changed
+    }
+    if (changed) rebuild()
     camera.updateWorldMatrix(true, false)
     const exact = cast(p.x, p.y)
     if (exact || pickRadius <= 0) return exact?.object ?? null
@@ -250,6 +318,21 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
       if (opts.translate) moveObject(camera, o, e.center.x - e.centerDelta.x, e.center.y - e.centerDelta.y, e.center.x, e.center.y)
     }),
     kit.on('scale:end', () => unlock('scale')),
+
+    kit.on('explode:start', (e) => {
+      // Between the fists first; otherwise whichever fist is on an object (nearer one if both).
+      const o = pick(e.center) ?? nearest([pick(e.points.left), pick(e.points.right)])
+      const entry = o && objects.get(o)
+      if (!o || !entry || !viewFor(o, entry)) return
+      explodeBase = entry.view!.amount
+      lock('explode', o)
+    }),
+    kit.on('explode:update', (e) => {
+      const o = held.get('explode')
+      const view = o && objects.get(o)?.view
+      if (view) view.amount = explodeBase + e.amount
+    }),
+    kit.on('explode:end', () => unlock('explode')),
   )
 
   function nearest(candidates: (Object3D | null)[]): Object3D | null {
@@ -282,12 +365,24 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
 
   const stage: Stage = {
     add(object, o = {}) {
-      const { hit = 'auto', ...rest } = stripUndefined(o)
+      const { hit = 'auto', explode, ...rest } = stripUndefined(o)
       const { meshes, triangles } = collect(object)
       const mode = hit === 'auto' ? (triangles > boundsAbove ? 'bounds' : 'mesh') : hit
-      objects.set(object, { ...defaults, ...rest, mode, meshes })
+      objects.set(object, {
+        ...defaults,
+        ...rest,
+        explode: explode === undefined ? defaults.explode : resolveExplode(explode),
+        hit,
+        mode,
+        meshes,
+        nodes: nodeCount(object),
+      })
       rebuild()
       return stage
+    },
+    explodedView(object) {
+      const entry = objects.get(object)
+      return entry ? viewFor(object, entry) : null
     },
     remove(object) {
       objects.delete(object)
