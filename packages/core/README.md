@@ -171,6 +171,8 @@ Works under `<React.StrictMode>`: the camera is opened once. `onHoverChange` fol
 
 ## Exploded view (take it apart)
 
+**Which parts?** Models don't carry a standard "explodable" marker, so the SDK reads the hierarchy: it skips single-child wrapper nodes, takes the children where the model branches, and opens up any child that holds over half the meshes (a station hull next to loose panels). To choose yourself: `explode: { depth: 3 }` (a level of the hierarchy), `explode: { names: ['Engine', 'Wheel'] }` (nodes whose name contains these), or `explode: { parts: root => [...] }`. A model exported as one merged mesh has a single part and can't explode.
+
 Hold up **two fists over an object and pull them apart**; its parts slide outward. Push the fists together to reassemble.
 
 ```ts
@@ -197,7 +199,7 @@ stage.explodedView(model.object)!.amount = 0.5    // or drive it yourself: 0 = a
 
 Once the model is taken apart (amount above 0.05), pinching a part pulls it out of the model: it becomes an object of its own (re-parented to the model's parent, same look and place), so you can move it (pinch), rotate it (one fist) and scale it (two pinches) without touching the rest, about its own middle. The rest of the model keeps exploding without it.
 
-Drop it near its place (within `snap` of the model's size, default 0.12) and it snaps back in, taking part in the explosion again; `snap: 0` turns that off. Pointing (or `view.reset()`) brings every pulled-out part home and undoes turns and scales. Removing the model from the stage returns its parts first. Stage events: `detach` and `attach` (`{ part, object }`); `select`/`release` report the part itself while it's out. Turn the whole thing off with `explode: { grabParts: false }`. The model needs a parent (be in the scene) for parts to be pulled out.
+Drop it near its place (within `snap` of the model's size, default 0.12) or onto any piece of the model that is still there and it snaps back in, taking part in the explosion again; `snap: 0` turns that off. Pointing (or `view.reset()`) brings every pulled-out part home and undoes turns and scales. Removing the model from the stage returns its parts first. Stage events: `detach` and `attach` (`{ part, object }`); `select`/`release` report the part itself while it's out. Turn the whole thing off with `explode: { grabParts: false }`. The model needs a parent (be in the scene) for parts to be pulled out.
 
 ## Your own 3D models (glTF / GLB)
 

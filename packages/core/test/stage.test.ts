@@ -1,4 +1,4 @@
-import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Scene, SphereGeometry } from 'three'
+import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Scene, SphereGeometry, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { Holokit, palmCenter, pinchPoint, type Vec2 } from '../src'
 import { createStage, type StageEvents } from '../src/three'
@@ -713,4 +713,82 @@ describe('stage: pulling a part out of an exploded model', () => {
     stage.remove(root)
     expect(parts[1]!.parent).toBe(root)
   })
+
+  it('scales a part pulled out of a tiny (normalized) model relative to its own size, both bigger and smaller', async () => {
+    const { stage, push } = await setup()
+    const { scene, root, parts } = assembly()
+    root.scale.setScalar(0.01) // loaded models are normalized by a scale like this
+    root.children.forEach((c) => c.position.multiplyScalar(100)) // keep the same layout on screen
+    scene.updateMatrixWorld(true)
+    stage.add(root, { explode: true })
+    stage.explodedView(root)!.amount = 0.5
+    scene.updateMatrixWorld(true)
+    const part = parts[1]!
+    const x = part.getWorldPosition(new Vector3()).x
+    push(pinchAt(img(x, 0)))
+    push(pinchAt(img(x, 1)))
+    release(push)
+    const before = part.scale.x
+    expect(before).toBeCloseTo(0.01, 6)
+    const c = img(x, 1)
+    const hands = (sp: number) => [pinchAt({ x: c.x - sp, y: c.y }, 'pinch', 'Left'), pinchAt({ x: c.x + sp, y: c.y }, 'pinch', 'Right')]
+    push(...hands(0.05))
+    push(...hands(0.1)) // twice as far apart
+    expect(part.scale.x).toBeCloseTo(before * 2, 6)
+    push(...hands(0.025)) // and back down below where it started
+    expect(part.scale.x).toBeCloseTo(before / 2, 6)
+  })
+
+  it('snaps back when dropped onto the middle of the model, even if its slot is far out in a big explosion', async () => {
+    const { stage, push } = await setup()
+    const { scene, root, parts } = assembly()
+    stage.add(root, { explode: true })
+    const view = stage.explodedView(root)!
+    view.amount = 1
+    scene.updateMatrixWorld(true)
+    const x = parts[1]!.position.x // far out to the right
+    push(pinchAt(img(x, 0)))
+    push(pinchAt(img(x, 1.5)))
+    release(push)
+    expect(parts[1]!.parent).toBe(scene)
+
+    push(pinchAt(img(x, 1.5)))
+    push(pinchAt(img(0, 0))) // dropped on the middle of the assembled footprint
+    release(push)
+    expect(parts[1]!.parent).toBe(root)
+    expect(parts[1]!.position.x).toBeCloseTo(x, 6) // goes to its place in the current explosion
+  })
+
+  it('follows the model when it is moved: dropping near its old place no longer snaps', async () => {
+    const { stage, push } = await setup()
+    const { scene, root, parts } = assembly()
+    stage.add(root, { explode: { parts: () => [parts[1]!, parts[2]!] } }) // the middle box is the hub
+    const view = stage.explodedView(root)!
+    view.amount = 0.5
+    scene.updateMatrixWorld(true)
+    const x = parts[1]!.position.x
+    push(pinchAt(img(x, 0)))
+    push(pinchAt(img(x, 2.5)))
+    release(push)
+    expect(parts[1]!.parent).toBe(scene)
+
+    // Move the model (grab its hub, the middle part) down and to the left.
+    push(pinchAt(img(0, 0)))
+    push(pinchAt(img(-1.5, -1.5)))
+    release(push)
+    expect(root.position.x).toBeCloseTo(-1.5, 2)
+
+    // Dropped where the model used to be: not on it any more.
+    push(pinchAt(img(x, 2.5)))
+    push(pinchAt(img(0, 0)))
+    release(push)
+    expect(parts[1]!.parent).toBe(scene)
+
+    // Dropped on the model where it is now: snaps.
+    push(pinchAt(img(0, 0)))
+    push(pinchAt(img(-1.5, -1.5)))
+    release(push)
+    expect(parts[1]!.parent).toBe(root)
+  })
 })
+

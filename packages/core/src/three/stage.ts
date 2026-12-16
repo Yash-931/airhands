@@ -89,6 +89,8 @@ interface Entry extends Resolved {
   viewNodes?: number
   /** Rotate and scale about the object's own middle (set for parts pulled out of a model). */
   centered?: boolean
+  /** For pulled-out parts: the scale they had when pulled out; min/max scale are multiples of it. */
+  scaleRef?: number
 }
 
 const resolveExplode = (v: StageObjectOptions['explode']): false | ExplodeViewOptions => (v === true ? {} : v || false)
@@ -331,7 +333,9 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
       if (!o) return
       const opts = objects.get(o)!
       centeredIf(o, () => {
-        if (opts.scale) scaleObject(o, baseScale, e.scale, opts.minScale, opts.maxScale)
+        // A part pulled out of a (normalized, perhaps tiny) model is limited relative to its own size, not to 0.1..10 absolute.
+        const ref = opts.scaleRef ?? 1
+        if (opts.scale) scaleObject(o, baseScale, e.scale, opts.minScale * ref, opts.maxScale * ref)
         if (opts.roll) rollObject(camera, o, e.deltaRotation)
       })
       if (opts.translate) moveObject(camera, o, e.center.x - e.centerDelta.x, e.center.y - e.centerDelta.y, e.center.x, e.center.y)
@@ -374,7 +378,7 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
       const { translate, rotate, scale, roll, minScale, maxScale, hit } = entry
       freed.set(part, { owner: h.object, view })
       stage.add(part, { translate, rotate, scale, roll, minScale, maxScale, hit, explode: false })
-      objects.get(part)!.centered = true
+      Object.assign(objects.get(part)!, { centered: true, scaleRef: part.getWorldScale(new Vector3()).x > 0 ? part.scale.x : 1 })
       resync(h.object, entry)
       part.updateWorldMatrix(true, true)
       emit<'detach'>({ type: 'detach', part, object: h.object })
@@ -394,7 +398,19 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
     if (fraction <= 0) return
     const scale = info.owner.getWorldScale(new Vector3()).x
     o.getWorldPosition(after)
-    if (after.distanceTo(info.view.homeOf(o, before)) > fraction * info.view.size * scale) return
+    const nearSlot = after.distanceTo(info.view.homeOf(o, before)) <= fraction * info.view.size * scale
+    // Dropped onto the model itself also counts: it goes to its slot (wherever the explosion has put it).
+    // "On the model" means on a piece that is still there, so moving the model moves the target with it.
+    const margin = 0.02 * info.view.size * scale
+    const entry = objects.get(info.owner)!
+    info.owner.updateWorldMatrix(true, true)
+    center.setFromObject(o).getCenter(before)
+    const onModel = entry.meshes.some((mesh) => {
+      const g = mesh.geometry
+      if (!g.boundingBox) g.computeBoundingBox()
+      return !!g.boundingBox && worldBox.copy(g.boundingBox).applyMatrix4(mesh.matrixWorld).expandByScalar(margin).containsPoint(before)
+    })
+    if (!nearSlot && !onModel) return
     info.view.attach(o)
     freed.delete(o)
     objects.delete(o)

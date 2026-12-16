@@ -7,6 +7,17 @@ export interface ExplodeViewOptions {
    */
   parts?: (root: Object3D) => Object3D[]
   /**
+   * Go this many levels deeper into the hierarchy for the parts: 1 = the children of the first
+   * branching node, 2 = their children, and so on (a node without children stays one part).
+   * Overrides the automatic choice; ignored when `parts` or `names` is given.
+   */
+  depth?: number
+  /**
+   * Pick parts by node name instead: every node whose name contains one of these (case-insensitive)
+   * is a part, e.g. `['Engine', 'Wheel']`. Ignored when `parts` is given.
+   */
+  names?: string[]
+  /**
    * How far parts travel at full explosion, as a multiple of each part's distance from the
    * model's center (1.5 = a part 1 unit from the center ends up 2.5 units away). Default 1.5.
    */
@@ -69,16 +80,66 @@ function hasMesh(o: Object3D): boolean {
   return found
 }
 
+const meshCount = (o: Object3D): number => {
+  let n = 0
+  o.traverse((c) => {
+    if (isMesh(c)) n++
+  })
+  return n
+}
+
+/** Walk down single-child wrapper chains (scene roots, armatures, `Sketchfab_model`...) to a node that branches or is a mesh. */
+function skipWrappers(node: Object3D): Object3D {
+  while (!isMesh(node) && node.children.length === 1) node = node.children[0]!
+  return node
+}
+
+/** The mesh-bearing children of a node: the next level of the hierarchy. */
+const childrenOf = (node: Object3D): Object3D[] => node.children.filter(hasMesh)
+
 /**
- * The default notion of "parts": walk down any chain of single-child wrapper nodes (scene roots,
- * armatures, `Sketchfab_model` nodes...) until the hierarchy branches, and take the children there.
+ * The default notion of "parts": walk down any chain of single-child wrapper nodes until the
+ * hierarchy branches and take the children there. If one of them holds most of the model (over
+ * half of all meshes: a whole station hull next to loose solar panels, say), it is opened up too,
+ * so its sub-assemblies become parts instead of one giant lump. `depth` forces a level instead.
  * Only subtrees that contain a mesh count, so edge lines, lights and empty groups are ignored.
  */
-export function findParts(root: Object3D): Object3D[] {
-  let node = root
-  while (!isMesh(node) && node.children.length === 1) node = node.children[0]!
-  const candidates = isMesh(node) ? (node === root ? [] : [node]) : node.children
-  return candidates.filter(hasMesh)
+export function findParts(root: Object3D, options: { depth?: number } = {}): Object3D[] {
+  const start = skipWrappers(root)
+  let parts = isMesh(start) ? (start === root ? [] : [start]) : childrenOf(start)
+
+  if (options.depth !== undefined) {
+    for (let level = 1; level < options.depth; level++) {
+      parts = parts.flatMap((p) => {
+        const inner = childrenOf(skipWrappers(p))
+        return inner.length > 0 && !(inner.length === 1 && inner[0] === p) ? inner : [p]
+      })
+    }
+    return parts
+  }
+
+  for (let i = 0; i < 6; i++) {
+    const counts = parts.map(meshCount)
+    const total = counts.reduce((a, b) => a + b, 0)
+    const big = counts.findIndex((c) => c * 2 > total)
+    if (big < 0) break
+    const inner = childrenOf(skipWrappers(parts[big]!)).filter((c) => c !== parts[big])
+    if (inner.length < 2 && !(inner.length === 1 && parts.length > 1)) break // nothing to open up
+    parts = [...parts.slice(0, big), ...inner, ...parts.slice(big + 1)]
+  }
+  return parts
+}
+
+/** Nodes whose name contains one of `names` (case-insensitive); a matched node's own children are not searched. */
+function findByName(root: Object3D, names: string[]): Object3D[] {
+  const wanted = names.map((n) => n.toLowerCase())
+  const found: Object3D[] = []
+  const visit = (o: Object3D) => {
+    if (o !== root && wanted.some((n) => o.name.toLowerCase().includes(n)) && hasMesh(o)) return void found.push(o)
+    o.children.forEach(visit)
+  }
+  visit(root)
+  return found
 }
 
 const meshToRoot = new Matrix4()
@@ -121,7 +182,8 @@ function spiral(i: number, n: number): Vector3 {
  */
 export function createExplodedView(root: Object3D, options: ExplodeViewOptions = {}): ExplodedView {
   const { spread = 1.5, separation = 0.15, axis = 'radial' } = options
-  const parts = (options.parts ?? findParts)(root).filter((p) => p !== root && p.parent)
+  const pick = options.parts ?? (options.names ? (r: Object3D) => findByName(r, options.names!) : (r: Object3D) => findParts(r, { depth: options.depth }))
+  const parts = pick(root).filter((p) => p !== root && p.parent)
 
   // Everything is measured in the root's local space, at rest.
   root.updateWorldMatrix(true, true)

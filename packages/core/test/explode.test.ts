@@ -168,3 +168,45 @@ describe('createExplodedView', () => {
     expect(() => (one.amount = 1)).not.toThrow()
   })
 })
+
+describe('findParts: big assemblies', () => {
+  const mk = (name: string, ...kids: Object3D[]) => {
+    const m = new Mesh(new BoxGeometry(1, 1, 1))
+    m.name = name
+    kids.forEach((k) => m.add(k))
+    return m
+  }
+  const group = (name: string, ...kids: Object3D[]) => {
+    const o = new Object3D()
+    o.name = name
+    kids.forEach((k) => o.add(k))
+    return o
+  }
+  // A station: one body holding most of the meshes next to loose panels, like an ISS export.
+  const station = () =>
+    group('holder', group('scene',
+      group('_root', mk('hub', mk('lab', mk('a'), mk('b'), mk('c')), mk('node', mk('d'), mk('e')), mk('truss'))),
+      mk('panel_1'), mk('panel_2'),
+    ))
+
+  it('opens up a part that holds most of the model instead of leaving one giant lump', () => {
+    const names = findParts(station()).map((p) => p.name)
+    expect(names).toEqual(['lab', 'node', 'truss', 'panel_1', 'panel_2'])
+  })
+
+  it('does not open anything when parts are comparable', () => {
+    const root = group('r', mk('x', mk('x1'), mk('x2')), mk('y', mk('y1'), mk('y2')), mk('z', mk('z1'), mk('z2')))
+    expect(findParts(root).map((p) => p.name)).toEqual(['x', 'y', 'z'])
+  })
+
+  it('depth picks a level of the hierarchy', () => {
+    expect(findParts(station(), { depth: 1 }).map((p) => p.name)).toEqual(['_root', 'panel_1', 'panel_2'])
+    expect(findParts(station(), { depth: 3 }).map((p) => p.name)).toEqual(['a', 'b', 'c', 'd', 'e', 'truss', 'panel_1', 'panel_2'])
+  })
+
+  it('names picks parts by node name', () => {
+    const view = createExplodedView(station(), { names: ['LAB', 'panel'] })
+    expect(view.parts.map((p) => p.name)).toEqual(['lab', 'panel_1', 'panel_2'])
+  })
+})
+
