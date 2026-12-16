@@ -52,6 +52,10 @@ export interface StageEvents {
   select: { type: 'select'; object: Object3D; interaction: StageInteraction }
   /** A gesture on an object ended. */
   release: { type: 'release'; object: Object3D; interaction: StageInteraction }
+  /** A part was pulled out of an exploded model; from now on it is an object of its own. */
+  detach: { type: 'detach'; part: Object3D; object: Object3D }
+  /** A pulled-out part was dropped near its place and snapped back into the model. */
+  attach: { type: 'attach'; part: Object3D; object: Object3D }
 }
 
 export interface Stage {
@@ -83,6 +87,8 @@ interface Entry extends Resolved {
   nodes: number
   view?: ExplodedView
   viewNodes?: number
+  /** Rotate and scale about the object's own middle (set for parts pulled out of a model). */
+  centered?: boolean
 }
 
 const resolveExplode = (v: StageObjectOptions['explode']): false | ExplodeViewOptions => (v === true ? {} : v || false)
@@ -153,6 +159,8 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
   const held = new Map<StageInteraction, Object3D>()
   let hovered: Object3D | null = null
   let explodeBase = 0
+  /** Parts pulled out of a model, and the model they belong to. */
+  const freed = new Map<Object3D, { owner: Object3D; view: ExplodedView }>()
 
   const emit = <K extends keyof StageEvents>(e: StageEvents[K]) => events.emit(e.type, e)
 
@@ -203,16 +211,17 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
     }
   }
 
-  const cast = (nx: number, ny: number): { object: Object3D; distance: number } | null => {
+  type Hit = { object: Object3D; distance: number; mesh: Object3D }
+  const cast = (nx: number, ny: number): Hit | null => {
     raycaster.setFromCamera(ndc.set(nx * 2 - 1, 1 - ny * 2), camera)
-    let best: { object: Object3D; distance: number } | null = null
+    let best: Hit | null = null
 
     if (exactRoots.length > 0) {
       for (const h of raycaster.intersectObjects(exactRoots, true)) {
         if (!isMesh(h.object) || !visible(h.object)) continue
         const object = root(h.object)
         if (object) {
-          best = { object, distance: h.distance }
+          best = { object, distance: h.distance, mesh: h.object }
           break
         }
       }
@@ -227,15 +236,23 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
         worldBox.copy(g.boundingBox).applyMatrix4(mesh.matrixWorld)
         if (!raycaster.ray.intersectBox(worldBox, boxHit)) continue
         const distance = raycaster.ray.origin.distanceTo(boxHit)
-        if (!best || distance < best.distance) best = { object: boundsOwners[i]!, distance }
+        if (!best || distance < best.distance) best = { object: boundsOwners[i]!, distance, mesh }
       }
     }
     return best
   }
 
   /** The nearest registered object under a normalized image point, or null. */
-  const pick = (p: Vec2): Object3D | null => {
+  const pick = (p: Vec2): Object3D | null => pickHit(p)?.object ?? null
+
+  const pickHit = (p: Vec2): Hit | null => {
     let changed = false
+    for (const [part, { view }] of freed) {
+      if (view.isDetached(part)) continue // otherwise it was reattached from outside (view.reset())
+      freed.delete(part)
+      objects.delete(part)
+      changed = true
+    }
     for (const [o, entry] of objects) {
       o.updateWorldMatrix(true, true)
       changed = refresh(o, entry) || changed
@@ -243,16 +260,16 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
     if (changed) rebuild()
     camera.updateWorldMatrix(true, false)
     const exact = cast(p.x, p.y)
-    if (exact || pickRadius <= 0) return exact?.object ?? null
+    if (exact || pickRadius <= 0) return exact
 
     // Missed: try a ring around the point (circular on screen, so scale y by the aspect ratio).
     const aspect = (camera as PerspectiveCamera).aspect || 1
-    let best: { object: Object3D; distance: number } | null = null
+    let best: Hit | null = null
     for (const [cx, cy] of ring) {
       const h = cast(p.x + cx * pickRadius, p.y + cy * pickRadius * aspect)
       if (h && (!best || h.distance < best.distance)) best = h
     }
-    return best?.object ?? null
+    return best
   }
 
   const allows = (o: Object3D, key: 'translate' | 'rotate' | 'scale') => objects.get(o)![key]
@@ -283,41 +300,43 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
   // ── interactions ───────────────────────────────────────────────────────────
   offs.push(
     kit.on('grab:start', (e) => {
-      const o = pick(e.position)
-      if (o && allows(o, 'translate')) lock('grab', o)
+      const h = pickHit(e.position)
+      if (h && allows(h.object, 'translate')) begin('grab', h)
     }),
     kit.on('grab:update', (e) => {
       const o = held.get('grab')
       if (o) moveObject(camera, o, e.position.x - e.delta.x, e.position.y - e.delta.y, e.position.x, e.position.y)
     }),
-    kit.on('grab:end', () => unlock('grab')),
+    kit.on('grab:end', () => end('grab')),
 
     kit.on('rotate:start', (e) => {
-      const o = pick(e.position)
-      if (o && allows(o, 'rotate')) lock('rotate', o)
+      const h = pickHit(e.position)
+      if (h && allows(h.object, 'rotate')) begin('rotate', h)
     }),
     kit.on('rotate:update', (e) => {
       const o = held.get('rotate')
-      if (o) rotateObject(camera, o, e.delta.yaw, e.delta.pitch)
+      if (o) centeredIf(o, () => rotateObject(camera, o, e.delta.yaw, e.delta.pitch))
     }),
-    kit.on('rotate:end', () => unlock('rotate')),
+    kit.on('rotate:end', () => end('rotate')),
 
     kit.on('scale:start', (e) => {
       // Between the hands first; otherwise whichever hand is on an object (nearer one if both).
-      const o = pick(e.center) ?? nearest([pick(e.points.left), pick(e.points.right)])
-      if (!o || !(allows(o, 'scale') || allows(o, 'translate'))) return
-      baseScale.copy(o.scale)
-      lock('scale', o)
+      const h = pickHit(e.center) ?? nearestHit([pickHit(e.points.left), pickHit(e.points.right)])
+      if (!h || !(allows(h.object, 'scale') || allows(h.object, 'translate'))) return
+      begin('scale', h)
+      baseScale.copy(held.get('scale')!.scale)
     }),
     kit.on('scale:update', (e) => {
       const o = held.get('scale')
       if (!o) return
       const opts = objects.get(o)!
-      if (opts.scale) scaleObject(o, baseScale, e.scale, opts.minScale, opts.maxScale)
-      if (opts.roll) rollObject(camera, o, e.deltaRotation)
+      centeredIf(o, () => {
+        if (opts.scale) scaleObject(o, baseScale, e.scale, opts.minScale, opts.maxScale)
+        if (opts.roll) rollObject(camera, o, e.deltaRotation)
+      })
       if (opts.translate) moveObject(camera, o, e.center.x - e.centerDelta.x, e.center.y - e.centerDelta.y, e.center.x, e.center.y)
     }),
-    kit.on('scale:end', () => unlock('scale')),
+    kit.on('scale:end', () => end('scale')),
 
     kit.on('explode:start', (e) => {
       // Between the fists first; otherwise whichever fist is on an object (nearer one if both).
@@ -334,6 +353,100 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
     }),
     kit.on('explode:end', () => unlock('explode')),
   )
+
+  /** Re-read an object's structure after parts were pulled out of it or put back. */
+  const resync = (object: Object3D, entry: Entry) => {
+    entry.nodes = nodeCount(object)
+    entry.meshes = collect(object).meshes
+    if (entry.viewNodes !== undefined) entry.viewNodes = entry.nodes
+    rebuild()
+  }
+
+  /**
+   * Lock onto what was hit. Taken apart, the single part under the hand is pulled out of the model
+   * and becomes an object of its own, so it moves, turns and scales independently.
+   */
+  function begin(interaction: 'grab' | 'rotate' | 'scale', h: Hit) {
+    const entry = objects.get(h.object)!
+    const view = entry.explode && entry.explode.grabParts !== false ? entry.view : undefined
+    const part = view && view.amount > 0.05 ? view.partOf(h.mesh) : null
+    if (view && part && view.detach(part)) {
+      const { translate, rotate, scale, roll, minScale, maxScale, hit } = entry
+      freed.set(part, { owner: h.object, view })
+      stage.add(part, { translate, rotate, scale, roll, minScale, maxScale, hit, explode: false })
+      objects.get(part)!.centered = true
+      resync(h.object, entry)
+      part.updateWorldMatrix(true, true)
+      emit<'detach'>({ type: 'detach', part, object: h.object })
+      return lock(interaction, part)
+    }
+    lock(interaction, h.object)
+  }
+
+  function end(interaction: 'grab' | 'rotate' | 'scale') {
+    const o = held.get(interaction)
+    unlock(interaction)
+    const info = o && freed.get(o)
+    if (!o || !info || [...held.values()].includes(o)) return
+    // Dropped back near its place: snap into the model again.
+    const snap = objects.get(info.owner)?.explode
+    const fraction = snap ? (snap.snap ?? 0.12) : 0
+    if (fraction <= 0) return
+    const scale = info.owner.getWorldScale(new Vector3()).x
+    o.getWorldPosition(after)
+    if (after.distanceTo(info.view.homeOf(o, before)) > fraction * info.view.size * scale) return
+    info.view.attach(o)
+    freed.delete(o)
+    objects.delete(o)
+    resync(info.owner, objects.get(info.owner)!)
+    emit<'attach'>({ type: 'attach', part: o, object: info.owner })
+  }
+
+  /** Rotate/scale parts about their own middle; whole objects are left to turn about their origin. */
+  const centeredIf = (o: Object3D, fn: () => void) => (objects.get(o)?.centered ? aroundCenter(o, fn) : fn())
+
+  const center = new Box3()
+  const pivot = new Vector3()
+  const before = new Vector3()
+  const after = new Vector3()
+  /** Run a rotation/scale on a part so it turns about its own middle instead of its node origin. */
+  function aroundCenter(part: Object3D, fn: () => void) {
+    part.updateWorldMatrix(true, true)
+    center.setFromObject(part).getCenter(before)
+    pivot.copy(before)
+    part.worldToLocal(pivot)
+    fn()
+    part.updateWorldMatrix(true, true)
+    after.copy(pivot)
+    part.localToWorld(after)
+    after.sub(before).negate() // world shift that puts the middle back
+    const parent = part.parent
+    if (!parent) {
+      part.position.add(after)
+      return
+    }
+    parent.updateWorldMatrix(true, false)
+    const origin = parent.worldToLocal(new Vector3())
+    part.position.add(parent.worldToLocal(after).sub(origin))
+  }
+
+  /** Put every part pulled out of `owner` back into it (used when the model leaves the stage). */
+  function returnParts(owner: Object3D) {
+    for (const [part, info] of [...freed]) {
+      if (info.owner !== owner) continue
+      for (const [i, h] of [...held]) if (h === part) unlock(i)
+      info.view.attach(part)
+      freed.delete(part)
+      objects.delete(part)
+      if (part === hovered) setHover(null)
+    }
+  }
+
+  function nearestHit(hits: (Hit | null)[]): Hit | null {
+    let best: Hit | null = null
+    for (const h of hits) if (h && (!best || h.distance < best.distance)) best = h
+    return best
+  }
 
   function nearest(candidates: (Object3D | null)[]): Object3D | null {
     const cam = new Vector3()
@@ -385,6 +498,7 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
       return entry ? viewFor(object, entry) : null
     },
     remove(object) {
+      returnParts(object)
       objects.delete(object)
       rebuild()
       for (const [i, held_] of [...held]) if (held_ === object) unlock(i)
@@ -401,6 +515,7 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
       return events.on(event, cb as (e: StageEvents[keyof StageEvents]) => void)
     },
     dispose() {
+      for (const o of [...objects.keys()]) returnParts(o)
       offs.forEach((off) => off())
       for (const i of [...held.keys()]) unlock(i)
       setHover(null)

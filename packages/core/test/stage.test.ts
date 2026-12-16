@@ -1,4 +1,4 @@
-import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, SphereGeometry } from 'three'
+import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Scene, SphereGeometry } from 'three'
 import { describe, expect, it } from 'vitest'
 import { Holokit, palmCenter, pinchPoint, type Vec2 } from '../src'
 import { createStage, type StageEvents } from '../src/three'
@@ -557,5 +557,160 @@ describe('stage: structure that changes after registration', () => {
     // The corner of the sphere's bounding box: only the coarse (bounds) test hits it.
     push(pinchAt(img(0.45, 0.45)))
     expect(stage.selected.has(holder)).toBe(true)
+  })
+})
+
+describe('stage: pulling a part out of an exploded model', () => {
+  function assembly(): { scene: Scene; root: Object3D; parts: Mesh[] } {
+    const scene = new Scene()
+    const root = new Object3D()
+    scene.add(root)
+    const parts = ([[0, 0, 0], [0.9, 0, 0], [-0.9, 0, 0]] as const).map(([x, y, z]) => {
+      const m = box(x, y, z)
+      root.add(m)
+      return m
+    })
+    scene.updateMatrixWorld(true)
+    return { scene, root, parts }
+  }
+  const release = (push: (...h: ReturnType<typeof makeHand>[]) => void) => push(makeHand('open', { handedness: 'Right' }))
+
+  it('a pinch on a part pulls it out as an object of its own', async () => {
+    const { stage, push } = await setup()
+    const { scene, root, parts } = assembly()
+    const events: string[] = []
+    stage.on('detach', () => events.push('detach'))
+    stage.add(root, { explode: true })
+    const view = stage.explodedView(root)!
+    view.amount = 0.5
+    scene.updateMatrixWorld(true)
+    const start = parts[1]!.position.clone()
+
+    push(pinchAt(img(start.x, 0)))
+    push(pinchAt(img(start.x, 1)))
+    expect(events).toEqual(['detach'])
+    expect(parts[1]!.parent).toBe(scene)
+    expect(parts[1]!.position.y).toBeCloseTo(1, 3)
+    expect(parts[1]!.position.x).toBeCloseTo(start.x, 3)
+    expect(root.position.y).toBe(0)
+    expect([...stage.selected]).toEqual([parts[1]])
+    release(push)
+
+    // The model carries on without it: more explosion moves the others, not the freed part.
+    view.amount = 1
+    expect(parts[1]!.position.y).toBeCloseTo(1, 3)
+    expect(parts[2]!.position.x).toBeLessThan(-0.9)
+  })
+
+  it('a pulled-out part rotates and scales on its own, about its middle, without the model', async () => {
+    const { stage, push, wait } = await setup()
+    const { scene, root, parts } = assembly()
+    stage.add(root, { explode: true })
+    stage.explodedView(root)!.amount = 0.5
+    scene.updateMatrixWorld(true)
+    const x = parts[1]!.position.x
+    push(pinchAt(img(x, 0)))
+    push(pinchAt(img(x, 1)))
+    release(push)
+    wait(100)
+
+    const at = img(x, 1)
+    push(fistAt(at))
+    wait(100)
+    push(fistAt(at))
+    push(fistAt({ x: at.x + 0.1, y: at.y }))
+    expect(parts[1]!.rotation.y).toBeCloseTo(0.1, 4)
+    expect(root.rotation.y).toBe(0)
+    expect(parts[0]!.rotation.y).toBe(0)
+    expect(parts[1]!.position.x).toBeCloseTo(x, 4)
+    push(makeHand('open', { handedness: 'Right' }))
+
+    wait(100)
+    const hands = (sp: number) => [pinchAt({ x: at.x - sp, y: at.y }, 'pinch', 'Left'), pinchAt({ x: at.x + sp, y: at.y }, 'pinch', 'Right')]
+    push(...hands(0.05))
+    push(...hands(0.1))
+    expect(parts[1]!.scale.x).toBeGreaterThan(1.5)
+    expect(root.scale.x).toBe(1)
+  })
+
+  it('snaps back into the model when dropped near its place, and not when dropped far away', async () => {
+    const { stage, push } = await setup()
+    const { scene, root, parts } = assembly()
+    const events: string[] = []
+    stage.on('attach', () => events.push('attach'))
+    stage.add(root, { explode: true })
+    const view = stage.explodedView(root)!
+    view.amount = 0.5
+    scene.updateMatrixWorld(true)
+    const x = parts[1]!.position.x
+
+    push(pinchAt(img(x, 0)))
+    push(pinchAt(img(x, 1.5)))
+    release(push)
+    expect(parts[1]!.parent).toBe(scene) // far: stays out
+    expect(events).toEqual([])
+
+    push(pinchAt(img(x, 1.5)))
+    push(pinchAt(img(x, 0.05)))
+    release(push)
+    expect(events).toEqual(['attach'])
+    expect(parts[1]!.parent).toBe(root)
+    expect(view.isDetached(parts[1]!)).toBe(false)
+    view.amount = 1 // part is part of the explosion again
+    expect(parts[1]!.position.x).toBeGreaterThan(x)
+  })
+
+  it('reset() brings pulled-out parts home, and they stop being separate objects', async () => {
+    const { stage, push } = await setup()
+    const { scene, root, parts } = assembly()
+    stage.add(root, { explode: true })
+    const view = stage.explodedView(root)!
+    view.amount = 0.5
+    scene.updateMatrixWorld(true)
+    const x = parts[1]!.position.x
+    push(pinchAt(img(x, 0)))
+    push(pinchAt(img(x, 1.5)))
+    release(push)
+    view.reset()
+    expect(parts[1]!.parent).toBe(root)
+    expect(parts[1]!.position.toArray()).toEqual([0.9, 0, 0])
+    // Pinching where the part used to be now moves the whole model again (assembled).
+    push(pinchAt(img(0.9, 1.5)))
+    push(pinchAt(img(0.9, 0)))
+    expect(parts[1]!.position.y).toBe(0)
+  })
+
+  it('moves the whole model when assembled, or when grabParts is off', async () => {
+    const { stage, push } = await setup()
+    const a = assembly()
+    stage.add(a.root, { explode: true })
+    stage.explodedView(a.root)
+    push(pinchAt(img(0.9, 0)))
+    push(pinchAt(img(0.9, 1)))
+    expect(a.root.position.y).toBeCloseTo(1, 3)
+    expect(a.parts[1]!.position.y).toBe(0)
+    release(push)
+
+    const b = assembly()
+    stage.remove(a.root)
+    stage.add(b.root, { explode: { grabParts: false } })
+    stage.explodedView(b.root)!.amount = 0.5
+    const x = b.parts[1]!.position.x
+    push(pinchAt(img(x, 0)))
+    push(pinchAt(img(x, 1)))
+    expect(b.root.position.y).toBeCloseTo(1, 3)
+  })
+
+  it('removing the model puts its pulled-out parts back first', async () => {
+    const { stage, push } = await setup()
+    const { scene, root, parts } = assembly()
+    stage.add(root, { explode: true })
+    stage.explodedView(root)!.amount = 0.5
+    scene.updateMatrixWorld(true)
+    push(pinchAt(img(parts[1]!.position.x, 0)))
+    push(pinchAt(img(parts[1]!.position.x, 1.5)))
+    release(push)
+    stage.remove(root)
+    expect(parts[1]!.parent).toBe(root)
   })
 })

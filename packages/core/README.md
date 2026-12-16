@@ -193,6 +193,12 @@ stage.explodedView(model.object)!.amount = 0.5    // or drive it yourself: 0 = a
 - **Without a stage,** listen to `explode:update` yourself and set `view.amount = base + e.amount`.
 - **Caveats:** exploding moves node positions, so it can fight an animation clip that also drives those nodes; skinned meshes are best left alone. Removing an object from the stage leaves it in its current pose (call `view.reset()` first if you want it assembled).
 
+### Pulling a part out
+
+Once the model is taken apart (amount above 0.05), pinching a part pulls it out of the model: it becomes an object of its own (re-parented to the model's parent, same look and place), so you can move it (pinch), rotate it (one fist) and scale it (two pinches) without touching the rest, about its own middle. The rest of the model keeps exploding without it.
+
+Drop it near its place (within `snap` of the model's size, default 0.12) and it snaps back in, taking part in the explosion again; `snap: 0` turns that off. Pointing (or `view.reset()`) brings every pulled-out part home and undoes turns and scales. Removing the model from the stage returns its parts first. Stage events: `detach` and `attach` (`{ part, object }`); `select`/`release` report the part itself while it's out. Turn the whole thing off with `explode: { grabParts: false }`. The model needs a parent (be in the scene) for parts to be pulled out.
+
 ## Your own 3D models (glTF / GLB)
 
 ```ts
