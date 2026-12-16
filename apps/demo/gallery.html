@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>holokit · examples</title>
+    <style>
+      :root { color-scheme: dark; --cyan: #22d3ee; --dim: #64748b; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; background: radial-gradient(1200px 600px at 50% -10%, #0b2236, #02050a); color: #cbd5e1; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      main { max-width: 980px; margin: 0 auto; padding: 56px 20px; }
+      h1 { margin: 0; color: var(--cyan); letter-spacing: .14em; font-size: 20px; }
+      p.lead { color: var(--dim); max-width: 620px; margin: 8px 0 32px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+      a.card { display: block; padding: 18px; border: 1px solid #12324a; border-radius: 12px; background: rgba(5, 12, 22, .7); color: inherit; text-decoration: none; transition: all .15s; }
+      a.card:hover { border-color: var(--cyan); box-shadow: 0 0 24px rgba(34, 211, 238, .18); transform: translateY(-2px); }
+      .card h2 { margin: 0 0 6px; color: var(--cyan); font-size: 15px; letter-spacing: .06em; }
+      .card p { margin: 0 0 10px; color: #94a3b8; font-size: 13px; }
+      .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+      .tags span { padding: 1px 8px; border: 1px solid #1e293b; border-radius: 99px; color: var(--dim); font-size: 11px; }
+      h3 { margin: 36px 0 12px; font-size: 11px; font-weight: normal; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+      footer { margin-top: 40px; color: var(--dim); font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>HOLOKIT · EXAMPLES</h1>
+      <p class="lead">Hand-gesture control for 3D scenes in the browser. Each example uses your webcam (processed locally), or a synthetic hand if you have none.</p>
+
+      <div class="grid">
+        <a class="card" href="/solar-system.html">
+          <h2>Solar system</h2>
+          <p>Pick up planets and watch them spring back to orbit. Two fists pulled apart widen every orbit. Pause time with a gesture you recorded.</p>
+          <div class="tags"><span>grab</span><span>rotate</span><span>scale</span><span>explode event</span><span>custom gesture</span></div>
+        </a>
+        <a class="card" href="/model-viewer.html">
+          <h2>Model viewer</h2>
+          <p>Drop any glTF/GLB, take it apart with two fists, and pull single parts out to move and turn them. Choose how parts are found.</p>
+          <div class="tags"><span>loadModel</span><span>exploded view</span><span>parts by depth / name</span></div>
+        </a>
+        <a class="card" href="/">
+          <h2>Playground</h2>
+          <p>Three holograms and a twelve-part reactor, AR camera background, reach slider, performance numbers and a trash bin for dropped models.</p>
+          <div class="tags"><span>stage</span><span>AR background</span><span>reach</span></div>
+        </a>
+      </div>
+
+      <h3>Tools and other bindings</h3>
+      <div class="grid">
+        <a class="card" href="/r3f.html">
+          <h2>React Three Fiber</h2>
+          <p>The playground as components: <code>&lt;HolokitProvider&gt;</code>, <code>&lt;Interactive&gt;</code>, <code>&lt;Model&gt;</code>.</p>
+        </a>
+        <a class="card" href="/diagnostics.html">
+          <h2>Diagnostics and gesture recorder</h2>
+          <p>Live confidence bars for each gesture, threshold tuning, and a recorder to teach it your own poses.</p>
+        </a>
+      </div>
+      <footer>Examples live in <code>apps/demo</code> and are not part of the SDK package.</footer>
+    </main>
+  </body>
+</html>

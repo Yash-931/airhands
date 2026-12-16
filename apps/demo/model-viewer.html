@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>holokit · model viewer</title>
+  </head>
+  <body>
+    <canvas id="gl"></canvas>
+    <video id="cam" playsinline muted></video>
+
+    <div class="hud">
+      <h1>MODEL VIEWER<small>a holokit example · <a class="back" href="/gallery.html">← all examples</a></small></h1>
+      <div class="panel">
+        <h2>Model</h2>
+        <div class="help" id="info">Drop a <b>.glb</b> / <b>.gltf</b> anywhere (try a station or an engine), or:</div>
+        <div class="row"><button id="pick">Choose file…</button><button id="sample" class="ghost">Sample reactor</button></div>
+        <label><input type="checkbox" id="look" checked /> hologram look <span class="k">off = original materials</span></label>
+      </div>
+      <div class="panel">
+        <h2>Which parts?</h2>
+        <label>mode
+          <select id="mode">
+            <option value="auto">automatic</option>
+            <option value="depth">by depth</option>
+            <option value="names">by name</option>
+          </select>
+        </label>
+        <label id="depthRow" hidden>depth <input type="range" id="depth" min="1" max="8" value="2" /> <span class="k" id="depthVal">2</span></label>
+        <label id="namesRow" hidden>names <input type="text" id="names" placeholder="engine, wheel" /></label>
+        <div class="help" id="partCount"></div>
+        <div class="parts" id="parts"></div>
+      </div>
+      <div class="panel">
+        <h2>Explode</h2>
+        <label>amount <input type="range" id="amount" min="0" max="1" step="0.01" value="0" /> <span class="k" id="amountVal">0%</span></label>
+        <div class="help">Or use <b>two fists</b> over the model and pull them apart.</div>
+      </div>
+      <div class="panel help">
+        <b>pinch</b> the model to move it · <b>fist</b> drag rotates · <b>two-hand pinch</b> scales.<br />
+        Once it is taken apart, <b>pinch a part</b> to pull it out: move, rotate and scale it on its own. Drop it back on the model to snap it in.<br />
+        <b>point</b> resets.
+      </div>
+      <div class="panel"><div id="perf" class="help">starting…</div></div>
+    </div>
+
+    <div id="start">
+      <button id="startCam">Start camera</button>
+      <button id="startMock" class="ghost">Run without camera (synthetic hand)</button>
+      <div id="status">Loads the MediaPipe model (~10 MB) on first start. Your video never leaves this browser.</div>
+    </div>
+    <input type="file" id="file" accept=".glb,.gltf" hidden />
+    <script type="module" src="/src/model-viewer.ts"></script>
+  </body>
+</html>
