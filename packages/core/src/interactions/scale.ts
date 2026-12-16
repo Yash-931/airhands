@@ -1,5 +1,5 @@
 import type { Plugin } from '../plugin'
-import { pinchPoint, mid, sub, wrapAngle } from './geometry'
+import { anchorPoint, mid, sub, wrapAngle, type Anchor } from './geometry'
 import type { ScaleEvent, Vec2 } from './types'
 
 export interface ScaleOptions {
@@ -11,13 +11,17 @@ export interface ScaleOptions {
   aspect?: number | (() => number)
   /** Smallest starting hand separation (normalized) used as the scale baseline. Default 0.05. */
   minDistance?: number
+  /** The gesture both hands hold to scale (a built-in or one you recorded). Default `'pinch'`. */
+  gesture?: string
+  /** What on each hand is tracked. Default `'pinch'`. */
+  anchor?: Anchor
 }
 
 /**
  * Both hands pinching: spread to scale, twist to roll, move together to translate.
  * Emits `scale:start | scale:update | scale:end`.
  */
-export function scalePlugin({ aspect = 4 / 3, minDistance = 0.05 }: ScaleOptions = {}): Plugin {
+export function scalePlugin({ aspect = 4 / 3, minDistance = 0.05, gesture = 'pinch', anchor = 'pinch' }: ScaleOptions = {}): Plugin {
   return {
     name: 'scale',
     install(kit) {
@@ -62,14 +66,14 @@ export function scalePlugin({ aspect = 4 / 3, minDistance = 0.05 }: ScaleOptions
       }
 
       const off = kit.onFrame((frame) => {
-        if (!kit.isActive('pinch', 'Left') || !kit.isActive('pinch', 'Right')) return end(frame.timestamp)
+        if (!kit.isActive(gesture, 'Left') || !kit.isActive(gesture, 'Right')) return end(frame.timestamp)
 
         const left = frame.hands.find((h) => h.handedness === 'Left')
         const right = frame.hands.find((h) => h.handedness === 'Right')
         if (!left || !right) return // one hand briefly lost: hold
 
-        const lp = pinchPoint(left)
-        const rp = pinchPoint(right)
+        const lp = anchorPoint(left, anchor)
+        const rp = anchorPoint(right, anchor)
         const m = measure(lp, rp)
         if (!s) {
           s = { dist0: Math.max(m.dist, minDistance), lastDist: m.dist, lastAngle: m.angle, rotation: 0, center: m.center, left: lp, right: rp }

@@ -1,4 +1,4 @@
-import { BUILTIN_GESTURES, Holokit, LM, type Frame, type GestureDefinition, type InputSource } from 'holokit'
+import { BUILTIN_GESTURES, Holokit, LM, buildTemplate, fromTemplate, templateSeparation, type Frame, type GestureDefinition, type InputSource, type PoseTemplate } from 'holokit'
 import { MockSource, makeFrame, makeHand, type Pose } from 'holokit/testing'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -21,6 +21,7 @@ const BONES: [number, number][] = [
 const TIPS: number[] = [LM.THUMB_TIP, LM.INDEX_TIP, LM.MIDDLE_TIP, LM.RING_TIP, LM.PINKY_TIP]
 
 let kit: Holokit | null = null
+const defs: GestureDefinition[] = BUILTIN_GESTURES.map((d) => ({ ...d, enter: d.enter ?? 0.7, exit: d.exit ?? 0.45 }))
 let lastFrameAt = 0
 let fps = 0
 
@@ -69,7 +70,7 @@ function drawFrame(frame: Frame) {
   ctx.shadowBlur = 0
 }
 
-function renderBars(frame: Frame, defs: GestureDefinition[]) {
+function renderBars(frame: Frame) {
   if (frame.hands.length === 0) {
     handsEl.innerHTML = '<div class="empty">No hands detected</div>'
     return
@@ -143,6 +144,125 @@ function wireObject(k: Holokit) {
   })
 }
 
+// ── custom gestures: record by example ──────────────────────────────────────────
+const STORE = 'holokit.diagnostics.gestures'
+const templates = new Map<string, PoseTemplate>()
+let selected: string | null = null
+let negatives: number[][] = []
+
+function saveTemplates() {
+  localStorage.setItem(STORE, JSON.stringify([...templates.values()]))
+}
+
+function install(k: Holokit, t: PoseTemplate) {
+  templates.set(t.name, t)
+  const classify = fromTemplate(t)
+  k.gesture(t.name, classify, { minHoldMs: 80 })
+  const i = defs.findIndex((d) => d.name === t.name)
+  const def = { name: t.name, classify, enter: 0.7, exit: 0.45, minHoldMs: 80 }
+  if (i >= 0) defs[i] = def
+  else defs.push(def)
+  saveTemplates()
+  renderList(k)
+}
+
+function renderList(k: Holokit) {
+  $('glist').innerHTML = [...templates.keys()]
+    .map((n) => `<div class="grow ${n === selected ? 'sel' : ''}" data-n="${n}"><span class="nm">${n}</span><span class="num">${templates.get(n)!.samples.length} poses</span><button data-del="${n}">×</button></div>`)
+    .join('')
+  $('glist').querySelectorAll<HTMLElement>('.grow').forEach((row) => {
+    row.addEventListener('click', (e) => {
+      const del = (e.target as HTMLElement).dataset.del
+      if (del) {
+        templates.delete(del)
+        k.engine.remove(del)
+        const i = defs.findIndex((d) => d.name === del)
+        if (i >= 0) defs.splice(i, 1)
+        if (selected === del) selected = null
+        saveTemplates()
+      } else selected = row.dataset.n!
+      renderList(k)
+    })
+  })
+}
+
+function wireCustom(k: Holokit) {
+  $('custom').hidden = false
+  const status = $('gstatus')
+  const prog = $('gprog')
+  const nameEl = $<HTMLInputElement>('gname')
+  let busy = false
+
+  try {
+    for (const t of JSON.parse(localStorage.getItem(STORE) ?? '[]') as PoseTemplate[]) install(k, t)
+  } catch {
+    /* ignore a corrupt store */
+  }
+
+  /** Count down, then capture; `done` gets the poses. */
+  async function capture(label: string): Promise<number[][] | null> {
+    if (busy) return null
+    busy = true
+    try {
+      for (let n = 3; n > 0; n--) {
+        status.textContent = `${label}: get ready… ${n}`
+        await new Promise((r) => setTimeout(r, 900))
+      }
+      status.textContent = `${label}: hold the pose and wobble it a little…`
+      return await k.recordPoses({
+        onProgress: (p) => {
+          prog.style.width = `${p.progress * 100}%`
+          if (p.waiting) status.textContent = 'Waiting for a hand…'
+        },
+      })
+    } catch (err) {
+      status.textContent = err instanceof Error ? err.message : String(err)
+      return null
+    } finally {
+      prog.style.width = '0'
+      busy = false
+    }
+  }
+
+  $('grec').addEventListener('click', async () => {
+    const name = nameEl.value.trim().replace(/[^\w-]/g, '')
+    if (!name) return void (status.textContent = 'Give the gesture a name first.')
+    const samples = await capture(`Recording "${name}"`)
+    if (!samples) return
+    const t = buildTemplate(name, samples, [], { aspect: k.imageAspect() })
+    const clash = [...templates.values()].filter((o) => o.name !== name).map((o) => ({ o, sep: templateSeparation(t, o) })).filter((c) => c.sep < 1)
+    const builtin = BUILTIN_GESTURES.map((d) => d.name).includes(name) ? ' (this replaces the built-in gesture of that name!)' : ''
+    install(k, t)
+    selected = name
+    renderList(k)
+    status.textContent = `Saved "${name}" (${samples.length} poses).${builtin}` + (clash.length ? ` Warning: too close to ${clash.map((c) => c.o.name).join(', ')}.` : ' Try it: the bar below should fill.')
+  })
+
+  $('gnot').addEventListener('click', async () => {
+    if (!selected) return void (status.textContent = 'Select a gesture in the list first.')
+    const samples = await capture(`Recording "not ${selected}"`)
+    if (!samples) return
+    const old = templates.get(selected)!
+    install(k, { ...old, negatives: [...old.negatives, ...samples] })
+    status.textContent = `"${selected}" now ignores that pose.`
+  })
+
+  $('gexport').addEventListener('click', async () => {
+    await navigator.clipboard.writeText(JSON.stringify([...templates.values()]))
+    status.textContent = 'Copied. Paste it into your app and use fromTemplate().'
+  })
+
+  $('gimport').addEventListener('click', async () => {
+    try {
+      const list = JSON.parse(await navigator.clipboard.readText()) as PoseTemplate | PoseTemplate[]
+      for (const t of Array.isArray(list) ? list : [list]) install(k, t)
+      status.textContent = 'Imported.'
+    } catch {
+      status.textContent = 'The clipboard does not hold gesture JSON.'
+    }
+  })
+}
+
 async function begin(source: InputSource | undefined) {
   ($('startCam') as HTMLButtonElement).disabled = true
   ;($('startMock') as HTMLButtonElement).disabled = true
@@ -160,7 +280,7 @@ async function begin(source: InputSource | undefined) {
   $('start').hidden = true
   resizeCanvas()
 
-  const defs = BUILTIN_GESTURES.map((d) => ({ ...d, enter: d.enter ?? 0.7, exit: d.exit ?? 0.45 }))
+  wireCustom(kit)
   kit.on('*', (e) => {
     if (e.phase === 'update') return
     const name = 'gesture' in e ? e.gesture : e.type
@@ -174,7 +294,7 @@ async function begin(source: InputSource | undefined) {
     lastFrameAt = now
     fpsEl.textContent = `${fps.toFixed(0)} fps`
     drawFrame(frame)
-    renderBars(frame, defs)
+    renderBars(frame)
   })
 }
 

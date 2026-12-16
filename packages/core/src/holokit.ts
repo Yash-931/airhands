@@ -2,8 +2,10 @@ import { Emitter } from './emitter'
 import { HandSmoother, type OneEuroOptions } from './filter/one-euro'
 import { BUILTIN_GESTURES, GestureEngine, type GestureDefinition, type GestureEvent, type GesturePhase } from './gestures/engine'
 import type { Classifier } from './gestures/classifiers'
+import { buildTemplate, type PoseTemplate } from './gestures/pose'
+import { capturePoses, type RecordOptions } from './gestures/record'
 import { explodePlugin, type ExplodeOptions } from './interactions/explode'
-import { grabPlugin } from './interactions/grab'
+import { grabPlugin, type GrabOptions } from './interactions/grab'
 import { rotatePlugin, type RotateOptions } from './interactions/rotate'
 import { scalePlugin, type ScaleOptions } from './interactions/scale'
 import type { ExplodeEvent, GrabEvent, InteractionEvent, RotateEvent, ScaleEvent } from './interactions/types'
@@ -17,7 +19,7 @@ export type HolokitEvent = GestureEvent | InteractionEvent
 
 export interface PresetOptions {
   /** One-hand pinch-drag. `false` to leave it out. */
-  grab?: boolean
+  grab?: boolean | GrabOptions
   /** One-hand fist-drag rotation. */
   rotate?: false | RotateOptions
   /** Two-hand pinch scale/roll. */
@@ -61,6 +63,7 @@ export class Holokit {
   readonly engine: GestureEngine
   private bus = new Emitter<unknown>()
   private frames = new Emitter<Frame>()
+  private imageFrames = new Emitter<Frame>()
   private smoother: HandSmoother | null
   private unsubscribe: (() => void) | null = null
   private latest: Frame = { timestamp: 0, hands: [] }
@@ -91,7 +94,7 @@ export class Holokit {
     const presets = options.presets ?? true
     if (presets !== false) {
       const p: PresetOptions = presets === true ? {} : presets
-      if (p.grab !== false) kit.use(grabPlugin())
+      if (p.grab !== false) kit.use(grabPlugin(p.grab === true ? undefined : p.grab))
       if (p.rotate !== false) kit.use(rotatePlugin(p.rotate))
       if (p.scale !== false) {
         // In viewport space, two-hand scale/roll must measure with the viewport's aspect ratio.
@@ -153,6 +156,39 @@ export class Holokit {
   /** Subscribe to every smoothed frame, in viewport space (for overlays and interactions). */
   onFrame(cb: (frame: Frame) => void): () => void {
     return this.frames.on('frame', cb)
+  }
+
+  /**
+   * Subscribe to every smoothed frame in raw camera-image space, where gestures are classified
+   * (landmarks normalized to the camera image, not the viewport). For recording and tuning.
+   */
+  onImageFrame(cb: (frame: Frame) => void): () => void {
+    return this.imageFrames.on('frame', cb)
+  }
+
+  /**
+   * Record a custom gesture by example: hold the pose in front of the camera and wobble a little.
+   * Resolves with a template (plain JSON, save it anywhere) once about 1.5 s of the pose was seen.
+   *
+   *     const template = await kit.record('peace')
+   *     kit.gesture('peace', fromTemplate(template))
+   *     kit.on('peace:start', () => ...)
+   *
+   * Pass `negatives` (from `kit.recordPoses`) to teach it what must NOT match.
+   */
+  async record(name: string, options: RecordOptions & { negatives?: number[][] } = {}): Promise<PoseTemplate> {
+    const samples = await this.recordPoses(options)
+    return buildTemplate(name, samples, options.negatives ?? [], { orientation: options.orientation, aspect: options.aspect ?? this.imageAspect(), tolerance: options.tolerance })
+  }
+
+  /** The raw poses behind `record`, e.g. to record "not this" examples for `negatives`. */
+  recordPoses(options: RecordOptions = {}): Promise<number[][]> {
+    return capturePoses((cb) => this.onImageFrame(cb), options)
+  }
+
+  /** Width / height of the camera image, once the source has reported it. */
+  imageAspect(): number | undefined {
+    return this.imageSize ? this.imageSize.width / this.imageSize.height : undefined
   }
 
   /**
@@ -220,6 +256,7 @@ export class Holokit {
   private handleFrame(raw: Frame): void {
     const image = this.smoother ? this.smoother.smooth(raw) : raw
     this.imageSize = image.size
+    this.imageFrames.emit('frame', image)
     this.engine.process(image) // classify on the raw image, where thresholds were tuned
     const frame = this.mapper.mapFrame(image)
     this.latest = frame

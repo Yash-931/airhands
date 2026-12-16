@@ -42,6 +42,14 @@
       #obj .f { transform: translateZ(55px); } #obj .b { transform: rotateY(180deg) translateZ(55px); }
       #obj .r { transform: rotateY(90deg) translateZ(55px); } #obj .l { transform: rotateY(-90deg) translateZ(55px); }
       #obj .t { transform: rotateX(90deg) translateZ(55px); } #obj .m { transform: rotateX(-90deg) translateZ(55px); }
+      .rec { display: flex; gap: 6px; margin: 6px 0; }
+      .rec input { flex: 1; min-width: 0; font: inherit; color: #cbd5e1; background: #05080d; border: 1px solid #1e293b; border-radius: 6px; padding: 6px 8px; }
+      .rec button { padding: 6px 10px; }
+      .progress { height: 3px; background: #111c2c; border-radius: 2px; margin-bottom: 8px; }
+      .progress i { display: block; height: 100%; width: 0; background: #f59e0b; border-radius: 2px; }
+      .grow { display: flex; align-items: center; gap: 8px; margin: 3px 0; cursor: pointer; }
+      .grow .nm { flex: 1; } .grow.sel .nm { color: var(--cyan); text-decoration: underline; }
+      .grow button { padding: 0 7px; border-color: #1e293b; color: var(--dim); }
       .hint { position: absolute; left: 10px; bottom: 8px; font-size: 11px; color: var(--dim); }
       .hint b { color: var(--cyan); font-weight: normal; }
     </style>
@@ -64,6 +72,21 @@
         <section>
           <h2>Confidence <span id="fps" style="float:right"></span></h2>
           <div id="hands"><div class="empty">No hands detected</div></div>
+        </section>
+        <section id="custom" hidden>
+          <h2>Custom gestures</h2>
+          <div class="rec">
+            <input id="gname" placeholder="name, e.g. peace" maxlength="24" />
+            <button id="grec">Record</button>
+          </div>
+          <div id="gstatus" class="empty">Hold a pose, wobble it slightly, and hold ~2 s. Records one hand.</div>
+          <div class="progress"><i id="gprog"></i></div>
+          <div id="glist"></div>
+          <div class="rec">
+            <button id="gnot" class="ghost" title="Record a pose that must NOT match the selected gesture">+ not this</button>
+            <button id="gexport" class="ghost">Copy JSON</button>
+            <button id="gimport" class="ghost">Paste JSON</button>
+          </div>
         </section>
         <section>
           <h2>Events</h2>

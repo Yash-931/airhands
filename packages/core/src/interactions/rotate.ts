@@ -1,15 +1,19 @@
 import type { Plugin } from '../plugin'
 import type { Handedness } from '../types'
-import { HANDS, palmCenter, sub } from './geometry'
+import { HANDS, anchorPoint, sub, type Anchor } from './geometry'
 import type { RotateEvent, Vec2 } from './types'
 
 export interface RotateOptions {
   /** Radians of rotation per full image width of hand travel. Default 2π. */
   gain?: number
+  /** The gesture that rotates (a built-in or one you recorded). One hand holding it rotates. Default `'fist'`. */
+  gesture?: string
+  /** What on the hand drives the rotation. Default `'palm'`. */
+  anchor?: Anchor
 }
 
 /** One-hand fist-drag spins the object. Emits `rotate:start | rotate:update | rotate:end`. */
-export function rotatePlugin({ gain = Math.PI * 2 }: RotateOptions = {}): Plugin {
+export function rotatePlugin({ gain = Math.PI * 2, gesture = 'fist', anchor = 'palm' }: RotateOptions = {}): Plugin {
   return {
     name: 'rotate',
     install(kit) {
@@ -36,7 +40,7 @@ export function rotatePlugin({ gain = Math.PI * 2 }: RotateOptions = {}): Plugin
       }
 
       const off = kit.onFrame((frame) => {
-        const fists = HANDS.filter((h) => kit.isActive('fist', h))
+        const fists = HANDS.filter((h) => kit.isActive(gesture, h))
         if (fists.length !== 1) return end(frame.timestamp)
         const handedness = fists[0]!
         if (session && session.hand !== handedness) end(frame.timestamp)
@@ -44,7 +48,7 @@ export function rotatePlugin({ gain = Math.PI * 2 }: RotateOptions = {}): Plugin
         const hand = frame.hands.find((h) => h.handedness === handedness)
         if (!hand) return
 
-        const p = palmCenter(hand)
+        const p = anchorPoint(hand, anchor)
         if (!session) {
           session = { hand: handedness, last: p, yaw: 0, pitch: 0 }
           emit('start', frame.timestamp, { yaw: 0, pitch: 0 })

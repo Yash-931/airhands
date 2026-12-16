@@ -3,8 +3,8 @@ import ReactThreeTestRenderer from '@react-three/test-renderer'
 import { StrictMode, createRef, type ReactElement } from 'react'
 import { BoxGeometry, Group, Vector3, type Mesh, type Scene, type ShaderMaterial } from 'three'
 import { describe, expect, it, vi } from 'vitest'
-import { palmCenter, pinchPoint, type Holokit, type Vec2 } from '../src'
-import { AdaptiveQuality, HandOverlay, Hologram, HolokitProvider, Interactive, Model, Stage, VideoBackground, useGesture, useHolokit, useHolokitStatus } from '../src/r3f'
+import { buildTemplate, extractPose, palmCenter, pinchPoint, type Holokit, type Vec2 } from '../src'
+import { AdaptiveQuality, HandOverlay, Hologram, HolokitProvider, Interactive, Model, Stage, VideoBackground, useCustomGesture, useGesture, useGestureRecorder, useHolokit, useHolokitStatus, type GestureRecorder } from '../src/r3f'
 import type { LoadedModel } from '../src/three'
 import { makeGlb } from './glb'
 import { MockSource, makeFrame, makeHand, type Pose } from '../src/testing'
@@ -537,5 +537,54 @@ describe('exploded view through <Interactive>', () => {
     for (let i = 0; i < 3; i++) push(...fists(0.05))
     push(...fists(0.2))
     expect(parts[1]!.position.x).toBe(1.5)
+  })
+})
+
+describe('recorded gestures', () => {
+  const template = buildTemplate('fistbump', Array.from({ length: 5 }, () => extractPose(makeHand('fist'))))
+
+  it('useCustomGesture teaches the kit a template while mounted and removes it afterwards', async () => {
+    const seen: string[] = []
+    function Probe() {
+      useCustomGesture(template)
+      useGesture('fistbump:start', () => seen.push('start'))
+      return null
+    }
+    const { renderer, push } = await mount((s) => (
+      <HolokitProvider source={s} {...providerProps}>
+        <Probe />
+      </HolokitProvider>
+    ))
+    push(makeHand('fist'))
+    push(makeHand('fist'))
+    push(makeHand('fist'))
+    expect(seen).toEqual(['start'])
+    await renderer.unmount()
+  })
+
+  it('useGestureRecorder records a template and reports progress', async () => {
+    let recorder: GestureRecorder | null = null
+    function Probe() {
+      recorder = useGestureRecorder()
+      return null
+    }
+    const { renderer, push } = await mount((s) => (
+      <HolokitProvider source={s} {...providerProps}>
+        <Probe />
+      </HolokitProvider>
+    ))
+    let result: Promise<{ name: string; samples: number[][] }> | null = null
+    await act(async () => {
+      result = recorder!.record('wave')
+    })
+    expect(recorder!.recording).toBe(true)
+    await act(async () => {
+      for (let i = 0; i < 50; i++) push(makeHand('open'))
+    })
+    const t = await result!
+    expect(t.name).toBe('wave')
+    expect(t.samples.length).toBeGreaterThan(5)
+    expect(recorder!.recording).toBe(false)
+    await renderer.unmount()
   })
 })

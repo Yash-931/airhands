@@ -1,5 +1,5 @@
 import type { Plugin } from '../plugin'
-import { mid, palmCenter } from './geometry'
+import { anchorPoint, mid, type Anchor } from './geometry'
 import type { ExplodeEvent, Vec2 } from './types'
 
 export interface ExplodeOptions {
@@ -13,13 +13,17 @@ export interface ExplodeOptions {
    * Smaller is more sensitive. Default 0.5.
    */
   range?: number
+  /** The gesture both hands hold to explode (a built-in or one you recorded). Default `'fist'`. */
+  gesture?: string
+  /** What on each hand is tracked. Default `'palm'`. */
+  anchor?: Anchor
 }
 
 /**
  * Both fists up: pull them apart to explode, push them together to collapse.
  * Emits `explode:start | explode:update | explode:end`.
  */
-export function explodePlugin({ aspect = 4 / 3, range = 0.5 }: ExplodeOptions = {}): Plugin {
+export function explodePlugin({ aspect = 4 / 3, range = 0.5, gesture = 'fist', anchor = 'palm' }: ExplodeOptions = {}): Plugin {
   return {
     name: 'explode',
     install(kit) {
@@ -52,14 +56,14 @@ export function explodePlugin({ aspect = 4 / 3, range = 0.5 }: ExplodeOptions = 
       }
 
       const off = kit.onFrame((frame) => {
-        if (!kit.isActive('fist', 'Left') || !kit.isActive('fist', 'Right')) return end(frame.timestamp)
+        if (!kit.isActive(gesture, 'Left') || !kit.isActive(gesture, 'Right')) return end(frame.timestamp)
 
         const left = frame.hands.find((h) => h.handedness === 'Left')
         const right = frame.hands.find((h) => h.handedness === 'Right')
         if (!left || !right) return // one hand briefly lost: hold
 
-        const lp = palmCenter(left)
-        const rp = palmCenter(right)
+        const lp = anchorPoint(left, anchor)
+        const rp = anchorPoint(right, anchor)
         const dist = distance(lp, rp)
         if (!s) {
           s = { dist0: dist, lastDist: dist, dist, center: mid(lp, rp), left: lp, right: rp }

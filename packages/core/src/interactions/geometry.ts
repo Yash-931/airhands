@@ -31,3 +31,15 @@ export function wrapAngle(a: number): number {
   while (a < -Math.PI) a += Math.PI * 2
   return a
 }
+
+/** Where on the hand an interaction tracks it: the pinch point, the palm center or the index fingertip. */
+export type Anchor = 'pinch' | 'palm' | 'index'
+
+export function anchorPoint(hand: Hand, anchor: Anchor): Vec2 {
+  if (anchor === 'palm') return palmCenter(hand)
+  if (anchor === 'index') {
+    const t = hand.landmarks[LM.INDEX_TIP]!
+    return { x: t.x, y: t.y }
+  }
+  return pinchPoint(hand)
+}

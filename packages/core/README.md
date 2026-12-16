@@ -69,6 +69,27 @@ kit.gesture('gun', (hand) => /* ... */ 0, { enter: 0.8, exit: 0.5, minHoldMs: 10
 kit.gesture('pinch', myBetterPinch)   // reusing a built-in name replaces it
 ```
 
+**3b. Use a different gesture for a built-in action**
+
+Every preset takes the gesture that triggers it (a built-in or a recorded one) and what on the hand it follows:
+
+```ts
+kit.gesture('peace', fromTemplate(template))            // your recorded pose
+
+await Holokit.start({ video, presets: {
+  rotate: { gesture: 'peace', anchor: 'palm' },         // rotate with a peace sign instead of a fist
+  grab:   { gesture: 'point', anchor: 'index' },        // drag with a pointing finger, following the fingertip
+  scale:  { gesture: 'open' },                          // two open hands scale
+  explode:{ gesture: 'fist' },                          // (the default)
+} })
+
+kit.use(rotatePlugin({ gesture: 'peace' }))             // or swap one later; a plugin of the same name replaces the preset
+```
+
+`anchor` is `'pinch'` (between thumb and index), `'palm'` or `'index'`. Defaults: grab `pinch`/`pinch`, rotate `fist`/`palm`, scale `pinch`/`pinch`, explode `fist`/`palm`. Pick poses that don't overlap (two presets on the same pose will both fire). Hover and hit-testing still use the pinch point.
+
+**3c. Add new functionality on a recorded gesture**: no preset needed, just listen: `kit.on('peace:start', () => toggleLights())`, `kit.on('peace:end', ...)`, or `useGesture('peace:start', ...)` in React.
+
 **4. Write a plugin** (the built-in presets are plugins on this same API)
 
 ```ts
@@ -168,6 +189,29 @@ useGesture('fist:start', () => reset())        // any component under the provid
 | `useStage()` | The underlying `Stage` (`hovered`, `selected`, `on(...)`), for custom behavior. |
 
 Works under `<React.StrictMode>`: the camera is opened once. `onHoverChange` follows `stage.hovered`: hover only applies while nothing is held, so it ends when a gesture grabs the object and returns on release if the hand is still over it.
+
+## Your own gestures (record by example)
+
+Teach the kit a hand pose by showing it. No landmark math.
+
+```ts
+import { fromTemplate } from 'holokit'
+
+const template = await kit.record('peace')       // hold the pose and wobble it slightly for ~1.5 s
+localStorage.setItem('peace', JSON.stringify(template))  // plain JSON: save it anywhere
+
+kit.gesture('peace', fromTemplate(template))     // later, or in another app
+kit.on('peace:start', () => explode())
+```
+
+- **What matches:** the hand's shape, not where it is: position, distance from the camera and in-plane tilt don't matter (`orientation: 'fixed'` keeps the tilt for "thumb up" vs "thumb down"). A pose recorded with one hand also matches the mirror image on the other hand.
+- **Strictness comes from your recording:** the more you wobble while recording, the more variation it accepts. `tolerance` (default 1) loosens or tightens it. Confidence is 0..1 with the usual hysteresis (`enter` 0.7, `exit` 0.45, `minHoldMs`).
+- **"Not this":** `const no = await kit.recordPoses()`, then `kit.record('point', { negatives: no })`. A hand that is closer to a "not this" pose than to the gesture scores 0.
+- **Options of `kit.record`:** `hand` (`'any'` | `'Left'` | `'Right'`), `durationMs`, `waitMs`, `minSamples`, `maxSamples`, `signal` (cancel), `onProgress`.
+- **Check overlap:** `templateSeparation(a, b)` is below 1 when two gestures can be confused.
+- **React:** `useGestureRecorder()` (`record`, `recording`, `progress`, `waiting`, `cancel`) and `useCustomGesture(template)`, then `useGesture('peace:start', ...)`.
+- **Try it:** `/diagnostics.html` has a recorder panel (name, countdown, record, "not this", copy/paste JSON, saved in localStorage).
+- **Limits:** static poses only (no swipes or waves yet). A template is tied to the camera's aspect ratio it was recorded with. Don't record something very close to a built-in (`point` vs your own "one finger up"), both will fire.
 
 ## Exploded view (take it apart)
 
