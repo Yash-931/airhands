@@ -118,7 +118,7 @@ const kit = await startKit(camera, (source) => {
   }, 33)
 })
 
-const stage = createStage(kit, { camera, minScale: 0.5, maxScale: 3, pickRadius: 0.025 })
+const stage = createStage(kit, { camera, minScale: 0.5, maxScale: 3, pickRadius: 0.025, depth: { minFactor: 0.6, maxFactor: 1.6 } })
 stage.add(sunBody.object)
 for (const b of bodies) stage.add(b.object)
 handOverlay(kit, scene, { camera, depth: 3 })

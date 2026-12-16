@@ -322,3 +322,23 @@ describe('explode (two fists pulled apart)', () => {
     expect(log).toContain('explode:end')
   })
 })
+
+describe('grab depth (hand size)', () => {
+  it('reports how much closer or farther the hand got since the grab began, smoothed', async () => {
+    const source = new MockSource()
+    const kit = await Holokit.start({ source, smoothing: false })
+    const depths: number[] = []
+    kit.on('grab:update', (e) => depths.push(e.depth))
+    let t = 0
+    const frame = (scale: number) => source.push(makeFrame((t += 33), makeHand('pinch', { scale })))
+    frame(1)
+    for (let i = 0; i < 10; i++) frame(1) // steady: 1
+    for (let i = 0; i < 12; i++) frame(1.5) // moves toward the camera
+    for (let i = 0; i < 12; i++) frame(0.75) // and back past where it began
+    expect(depths[5]).toBeCloseTo(1, 6)
+    expect(depths[depths.length - 13]).toBeGreaterThan(1.4)
+    expect(depths.at(-1)).toBeLessThan(0.8)
+    expect(Math.min(...depths.slice(0, 11))).toBeCloseTo(1, 6)
+  })
+})
+

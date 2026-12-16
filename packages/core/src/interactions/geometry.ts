@@ -43,3 +43,14 @@ export function anchorPoint(hand: Hand, anchor: Anchor): Vec2 {
   }
   return pinchPoint(hand)
 }
+
+/**
+ * How big the hand looks, in image heights: the mean length of four palm segments. It grows as the hand
+ * moves toward the camera, so its ratio between two moments says how much closer or farther the hand got.
+ * `aspect` (image width / height) makes x and y comparable.
+ */
+export function handScale(hand: Hand, aspect = 4 / 3): number {
+  const p = hand.landmarks
+  const d = (a: number, b: number) => Math.hypot((p[a]!.x - p[b]!.x) * aspect, p[a]!.y - p[b]!.y)
+  return (d(LM.WRIST, LM.MIDDLE_MCP) + d(LM.WRIST, LM.INDEX_MCP) + d(LM.WRIST, LM.PINKY_MCP) + d(LM.INDEX_MCP, LM.PINKY_MCP)) / 4
+}

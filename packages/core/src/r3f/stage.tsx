@@ -87,13 +87,14 @@ export const Interactive = forwardRef<Group, InteractiveProps>(function Interact
   const callbacks = useRef({ onHoverChange, onSelect, onRelease })
   callbacks.current = { onHoverChange, onSelect, onRelease }
   const state = useRef({ hovered: false, held: 0, glow: 0 })
-  const { translate, rotate, scale, roll, minScale, maxScale, hit, explode } = gestures
+  const { translate, rotate, scale, roll, minScale, maxScale, hit, explode, depth } = gestures
   const explodeKey = typeof explode === 'object' ? JSON.stringify(explode) : explode // inline option objects must not re-register every render
+  const depthKey = typeof depth === 'object' ? JSON.stringify(depth) : depth
 
   useEffect(() => {
     const object = group.current
     if (!stage || !object) return
-    stage.add(object, { translate, rotate, scale, roll, minScale, maxScale, hit, explode })
+    stage.add(object, { translate, rotate, scale, roll, minScale, maxScale, hit, explode, depth })
 
     const offs = [
       stage.on('hover', (e) => {
@@ -120,7 +121,7 @@ export const Interactive = forwardRef<Group, InteractiveProps>(function Interact
       state.current.hovered = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, translate, rotate, scale, roll, minScale, maxScale, hit, explodeKey])
+  }, [stage, translate, rotate, scale, roll, minScale, maxScale, hit, explodeKey, depthKey])
 
   useFrame(() => {
     if (!glowOn || !group.current) return

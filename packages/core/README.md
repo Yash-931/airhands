@@ -140,6 +140,21 @@ stage.selected  // Set of objects currently held
 - `stage.remove(obj)` / `stage.dispose()` release anything held. `hover: false` skips the per-frame hover raycast.
 - A stage and `control()` can coexist, but don't register the same object with both.
 
+### Push and pull (depth)
+
+A webcam has no depth sensor, but your hand looks bigger when it is closer. While pinch-dragging, the stage can use that to move the object along your line of sight:
+
+```ts
+createStage(kit, { camera, depth: true })                       // for every object
+stage.add(mesh, { depth: { gain: 1.5, invert: true } })         // or per object
+control(kit, mesh, { camera, depth: true })                     // single object
+<Interactive gestures={{ depth: true }}>…</Interactive>         // R3F
+```
+
+Hand toward the camera brings the object closer (it grows), hand back sends it away; it stays under your hand on screen. Options: `gain` (default 1: the object's distance changes as the hand's apparent size does), `deadZone` (0.1: ignore changes under 10%, since hands drift and tilt while dragging), `minFactor` / `maxFactor` (0.25 / 4: how much closer or farther than where it started), `invert`. Off by default. Without a stage, `grab:update` carries `depth` (size ratio since the grab began, smoothed) and `depthDelta` for your own use; `depthFactor` and `moveToDepth` are exported from `holokit/three`. A part pulled out of an exploded model gets the same behaviour.
+
+Limits: apparent hand size also changes when you tilt or turn your hand, so a very twisting drag can nudge depth (the dead zone absorbs most of it). It is relative to the grab start, not an absolute distance.
+
 ### Coordinates
 
 Hand coordinates map onto the **entire viewport**. Pass `presets: { scale: { aspect: () => camera.aspect } }` so two-hand roll/scale are geometrically correct. `control` assumes an unrotated parent chain.

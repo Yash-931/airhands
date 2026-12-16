@@ -1,6 +1,6 @@
 import type { Plugin } from '../plugin'
 import type { Handedness } from '../types'
-import { HANDS, anchorPoint, sub, type Anchor } from './geometry'
+import { HANDS, anchorPoint, handScale, sub, type Anchor } from './geometry'
 import type { GrabEvent, Vec2 } from './types'
 
 export interface GrabOptions {
@@ -15,9 +15,9 @@ export function grabPlugin({ gesture = 'pinch', anchor = 'pinch' }: GrabOptions 
   return {
     name: 'grab',
     install(kit) {
-      let session: { hand: Handedness; start: Vec2; last: Vec2 } | null = null
+      let session: { hand: Handedness; start: Vec2; last: Vec2; size0: number; size: number; depth: number } | null = null
 
-      const emit = (phase: GrabEvent['phase'], timestamp: number, position: Vec2, delta: Vec2) => {
+      const emit = (phase: GrabEvent['phase'], timestamp: number, position: Vec2, delta: Vec2, depthDelta = 0) => {
         if (!session) return
         const e: GrabEvent = {
           type: 'grab',
@@ -27,6 +27,8 @@ export function grabPlugin({ gesture = 'pinch', anchor = 'pinch' }: GrabOptions 
           position,
           delta,
           total: sub(position, session.start),
+          depth: session.depth,
+          depthDelta,
         }
         kit.emit(`grab:${phase}`, e)
       }
@@ -49,14 +51,20 @@ export function grabPlugin({ gesture = 'pinch', anchor = 'pinch' }: GrabOptions 
         if (!hand) return
 
         const p = anchorPoint(hand, anchor)
+        const size = handScale(hand, kit.viewAspect())
         if (!session) {
-          session = { hand: handedness, start: p, last: p }
+          session = { hand: handedness, start: p, last: p, size0: size, size, depth: 1 }
           emit('start', frame.timestamp, p, { x: 0, y: 0 })
           return
         }
         const delta = sub(p, session.last)
         session.last = p
-        emit('update', frame.timestamp, p, delta)
+        // Hand size, smoothed (it jitters with every finger twitch), relative to when the grab began.
+        session.size += (size - session.size) * 0.4
+        const depth = session.size / Math.max(session.size0, 1e-6)
+        const depthDelta = depth - session.depth
+        session.depth = depth
+        emit('update', frame.timestamp, p, delta, depthDelta)
       })
 
       return () => {

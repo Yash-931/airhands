@@ -22,6 +22,13 @@ export interface GrabEvent extends InteractionBase {
   delta: Vec2
   /** Movement since the grab started. */
   total: Vec2
+  /**
+   * How much closer to the camera the hand is than when the grab started, as a size ratio (1 = same,
+   * 2 = looks twice as big). Smoothed. Drives push/pull ("z") movement; see `depth` in the stage options.
+   */
+  depth: number
+  /** Change of `depth` since the previous event. */
+  depthDelta: number
 }
 
 /** One-hand fist-drag, reported as rotation in radians. Right = +yaw, down = +pitch. */

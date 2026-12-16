@@ -52,7 +52,7 @@ const kit = await startKit(camera, (source) => {
   }, 33)
 })
 
-const stage = createStage(kit, { camera, minScale: 0.2, maxScale: 6, boundsAbove: 60_000 })
+const stage = createStage(kit, { camera, minScale: 0.2, maxScale: 6, boundsAbove: 60_000, depth: true })
 handOverlay(kit, scene, { camera, depth: 3 })
 stage.on('hover', (e) => (goal = e.object === current?.object ? 0.4 : 0))
 stage.on('select', () => (goal = 1))

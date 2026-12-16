@@ -821,3 +821,66 @@ describe('stage: pickAt and pickAlong', () => {
   })
 })
 
+describe('stage: push and pull (depth)', () => {
+  /** A pinching hand of the given apparent size whose pinch point stays at `p`. */
+  const pinchSized = (p: Vec2, scale: number) => {
+    const base = pinchPoint(makeHand('pinch', { scale }))
+    return makeHand('pinch', { scale, dx: p.x - base.x, dy: p.y - base.y })
+  }
+  /** Grab at size 1, then hold at `scale` for a few frames so the smoothed size settles. */
+  const pull = async (depth: Parameters<typeof createStage>[1]['depth'], scale: number) => {
+    const { stage, push } = await setup({ depth })
+    const cube = box(0, 0)
+    stage.add(cube)
+    const p = img(0, 0)
+    push(pinchSized(p, 1))
+    for (let i = 0; i < 12; i++) push(pinchSized(p, scale))
+    return { cube, stage }
+  }
+
+  it('does nothing by default', async () => {
+    const { cube } = await pull(undefined, 1.8)
+    expect(cube.position.z).toBeCloseTo(0, 6)
+  })
+
+  it('brings the object closer when the hand moves toward the camera, and sends it away when it pulls back', async () => {
+    const closer = await pull(true, 1.5)
+    expect(closer.cube.position.z).toBeGreaterThan(1) // camera is at z = 5, so +z is closer
+    const farther = await pull(true, 0.6)
+    expect(farther.cube.position.z).toBeLessThan(-1)
+    // It stays under the hand while it moves along the line of sight.
+    expect(closer.cube.position.x).toBeCloseTo(0, 3)
+    expect(closer.cube.position.y).toBeCloseTo(0, 3)
+  })
+
+  it('ignores small size changes (dead zone), can be inverted, and is limited', async () => {
+    expect((await pull(true, 1.05)).cube.position.z).toBeCloseTo(0, 6)
+    expect((await pull({ invert: true }, 1.5)).cube.position.z).toBeLessThan(-1)
+    const capped = await pull({ minFactor: 0.8 }, 3) // may only get 20% closer: from 5 away to 4
+    expect(capped.cube.position.z).toBeCloseTo(1, 1)
+    const gentle = await pull({ gain: 0.25 }, 1.5)
+    expect(gentle.cube.position.z).toBeGreaterThan(0)
+    expect(gentle.cube.position.z).toBeLessThan((await pull(true, 1.5)).cube.position.z)
+  })
+
+  it('works on the part you pulled out of a model too', async () => {
+    const { stage, push } = await setup({ depth: true })
+    const scene = new Scene()
+    const root = new Object3D()
+    scene.add(root)
+    const parts = [box(0.9, 0), box(-0.9, 0), box(0, 0.9)]
+    parts.forEach((p) => root.add(p))
+    scene.updateMatrixWorld(true)
+    stage.add(root, { explode: true })
+    stage.explodedView(root)!.amount = 0.5
+    scene.updateMatrixWorld(true)
+    const start = parts[0]!.position.clone()
+    const p = img(start.x, start.y)
+    push(pinchSized(p, 1))
+    for (let i = 0; i < 12; i++) push(pinchSized(p, 1.5))
+    expect(parts[0]!.parent).toBe(scene)
+    expect(parts[0]!.position.z).toBeGreaterThan(1)
+    expect(root.position.z).toBe(0)
+  })
+})
+

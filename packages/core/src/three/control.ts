@@ -1,6 +1,7 @@
 import { Vector3, type Camera, type Object3D } from 'three'
 import type { Holokit } from '../holokit'
-import { moveObject, rollObject, rotateObject, scaleObject } from './transforms'
+import { depthFactor, moveObject, moveToDepth, rollObject, rotateObject, scaleObject, type DepthOptions } from './transforms'
+import { depthOf } from './project'
 
 export interface ControlOptions {
   /** The camera the scene is rendered with. Hand coordinates map onto its full viewport. */
@@ -16,6 +17,8 @@ export interface ControlOptions {
   /** Smallest/largest uniform scale the two-hand gesture can reach. Defaults 0.1 / 10. */
   minScale?: number
   maxScale?: number
+  /** Push/pull: hand toward the camera while pinch-dragging brings the object closer (see `DepthOptions`). Default false. */
+  depth?: boolean | DepthOptions
 }
 
 export interface Control {
@@ -32,15 +35,19 @@ export interface Control {
  *     control(kit, mesh, { camera })
  */
 export function control(kit: Holokit, object: Object3D, options: ControlOptions): Control {
-  const { camera, translate = true, rotate = true, scale = true, roll = true, minScale = 0.1, maxScale = 10 } = options
+  const { camera, translate = true, rotate = true, scale = true, roll = true, minScale = 0.1, maxScale = 10, depth = false } = options
+  const depthOptions: DepthOptions | null = depth ? (depth === true ? {} : depth) : null
+  let startDepth = 1
   const offs: (() => void)[] = []
   const baseScale = new Vector3()
 
   if (translate) {
     offs.push(
-      kit.on('grab:update', (e) =>
-        moveObject(camera, object, e.position.x - e.delta.x, e.position.y - e.delta.y, e.position.x, e.position.y),
-      ),
+      kit.on('grab:start', () => (startDepth = depthOf(camera, object.getWorldPosition(new Vector3())))),
+      kit.on('grab:update', (e) => {
+        moveObject(camera, object, e.position.x - e.delta.x, e.position.y - e.delta.y, e.position.x, e.position.y)
+        if (depthOptions) moveToDepth(camera, object, startDepth * depthFactor(e.depth, depthOptions))
+      }),
     )
   }
 

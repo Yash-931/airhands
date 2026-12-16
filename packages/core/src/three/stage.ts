@@ -4,7 +4,8 @@ import { createExplodedView, type ExplodedView, type ExplodeViewOptions } from '
 import type { Holokit } from '../holokit'
 import { pinchPoint } from '../interactions/geometry'
 import type { Vec2 } from '../interactions/types'
-import { moveObject, rollObject, rotateObject, scaleObject } from './transforms'
+import { depthFactor, moveObject, moveToDepth, rollObject, rotateObject, scaleObject, type DepthOptions } from './transforms'
+import { depthOf } from './project'
 
 /** Which gestures may act on an object. All default to true. */
 export interface StageObjectOptions {
@@ -26,6 +27,12 @@ export interface StageObjectOptions {
    * Default false.
    */
   explode?: boolean | ExplodeViewOptions
+  /**
+   * Push/pull ("z") movement: while pinch-dragging, moving your hand toward the camera brings the object
+   * closer, pulling it back sends it away (by how much bigger or smaller the hand looks). `true` for
+   * the defaults, or options (`gain`, `deadZone`, `minFactor`, `maxFactor`, `invert`). Default false.
+   */
+  depth?: boolean | DepthOptions
 }
 
 export interface StageOptions extends StageObjectOptions {
@@ -83,7 +90,7 @@ export interface Stage {
   dispose(): void
 }
 
-type Resolved = Required<Omit<StageObjectOptions, 'hit' | 'explode'>> & { explode: false | ExplodeViewOptions }
+type Resolved = Required<Omit<StageObjectOptions, 'hit' | 'explode' | 'depth'>> & { explode: false | ExplodeViewOptions; depth: false | DepthOptions }
 
 interface Entry extends Resolved {
   hit: 'auto' | 'mesh' | 'bounds'
@@ -100,6 +107,7 @@ interface Entry extends Resolved {
   scaleRef?: number
 }
 
+const resolveDepth = (v: StageObjectOptions['depth']): false | DepthOptions => (v === true ? {} : v || false)
 const resolveExplode = (v: StageObjectOptions['explode']): false | ExplodeViewOptions => (v === true ? {} : v || false)
 
 function nodeCount(root: Object3D): number {
@@ -151,6 +159,7 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
     minScale: options.minScale ?? 0.1,
     maxScale: options.maxScale ?? 10,
     explode: resolveExplode(options.explode),
+    depth: resolveDepth(options.depth),
   }
 
   const objects = new Map<Object3D, Entry>()
@@ -168,6 +177,7 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
   const held = new Map<StageInteraction, Object3D>()
   let hovered: Object3D | null = null
   let explodeBase = 0
+  let grabDepth = 1 // camera distance of the grabbed object when the grab began
   /** Parts pulled out of a model, and the model they belong to. */
   const freed = new Map<Object3D, { owner: Object3D; view: ExplodedView }>()
 
@@ -310,11 +320,17 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
   offs.push(
     kit.on('grab:start', (e) => {
       const h = pickHit(e.position)
-      if (h && allows(h.object, 'translate')) begin('grab', h)
+      if (!h || !allows(h.object, 'translate')) return
+      begin('grab', h)
+      const held_ = held.get('grab')
+      if (held_) grabDepth = depthOf(camera, held_.getWorldPosition(new Vector3()))
     }),
     kit.on('grab:update', (e) => {
       const o = held.get('grab')
-      if (o) moveObject(camera, o, e.position.x - e.delta.x, e.position.y - e.delta.y, e.position.x, e.position.y)
+      if (!o) return
+      moveObject(camera, o, e.position.x - e.delta.x, e.position.y - e.delta.y, e.position.x, e.position.y)
+      const depth = objects.get(o)?.depth
+      if (depth) moveToDepth(camera, o, grabDepth * depthFactor(e.depth, depth)) // push/pull with the hand's distance
     }),
     kit.on('grab:end', () => end('grab')),
 
@@ -382,9 +398,9 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
     const view = entry.explode && entry.explode.grabParts !== false ? entry.view : undefined
     const part = view && view.amount > 0.05 ? view.partOf(h.mesh) : null
     if (view && part && view.detach(part)) {
-      const { translate, rotate, scale, roll, minScale, maxScale, hit } = entry
+      const { translate, rotate, scale, roll, minScale, maxScale, hit, depth } = entry
       freed.set(part, { owner: h.object, view })
-      stage.add(part, { translate, rotate, scale, roll, minScale, maxScale, hit, explode: false })
+      stage.add(part, { translate, rotate, scale, roll, minScale, maxScale, hit, depth, explode: false })
       Object.assign(objects.get(part)!, { centered: true, scaleRef: part.getWorldScale(new Vector3()).x > 0 ? part.scale.x : 1 })
       resync(h.object, entry)
       part.updateWorldMatrix(true, true)
@@ -501,13 +517,14 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
 
   const stage: Stage = {
     add(object, o = {}) {
-      const { hit = 'auto', explode, ...rest } = stripUndefined(o)
+      const { hit = 'auto', explode, depth, ...rest } = stripUndefined(o)
       const { meshes, triangles } = collect(object)
       const mode = hit === 'auto' ? (triangles > boundsAbove ? 'bounds' : 'mesh') : hit
       objects.set(object, {
         ...defaults,
         ...rest,
         explode: explode === undefined ? defaults.explode : resolveExplode(explode),
+        depth: depth === undefined ? defaults.depth : resolveDepth(depth),
         hit,
         mode,
         meshes,
