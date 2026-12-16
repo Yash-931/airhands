@@ -32,6 +32,7 @@ Requires a browser with `getUserMedia` and WebGL, served over **HTTPS or `localh
 | `rotate` | one-hand **fist** + drag | `rotate:start/update/end` | yaw/pitch delta + total, radians |
 | `scale` | **two-hand pinch** | `scale:start/update/end` | scale ratio, roll (radians), center + center delta, both pinch points |
 | `explode` | **two fists** pulled apart | `explode:start/update/end` | `amount` (spread / `range`, negative when pushed together), delta, distance, center, both palm centers |
+| `swipe` | quick sweep of a free hand | `swipe`, `swipe:left/right/up/down` | direction, speed, distance, hand (once per swipe; see [Motion gestures](#motion-gestures-swipes-and-recorded-movements)) |
 
 Underneath sit four raw gestures: `pinch`, `fist`, `open`, `point`, each emitting `<gesture>:start`, `:update`, `:end`.
 
@@ -94,14 +95,14 @@ kit.use(rotatePlugin({ gesture: 'peace' }))             // or swap one later; a 
 
 ```ts
 kit.use({
-  name: 'swipe',
+  name: 'shake',
   install(kit) {
-    return kit.onFrame((frame) => { /* ... */ kit.emit('swipe:update', { dir: 'left' }) })  // return cleanup
+    return kit.onFrame((frame) => { /* ... */ kit.emit('shake', { strength: 1 }) })  // return cleanup
   },
 })
 ```
 
-A plugin with the same name as a preset replaces it. Don't name custom gestures `grab`, `rotate` or `scale`.
+A plugin with the same name as a preset replaces it. Don't name custom gestures or plugins `grab`, `rotate`, `scale`, `explode` or `swipe`.
 
 ## three.js adapter (`holokit/three`)
 
@@ -211,7 +212,36 @@ kit.on('peace:start', () => explode())
 - **Check overlap:** `templateSeparation(a, b)` is below 1 when two gestures can be confused.
 - **React:** `useGestureRecorder()` (`record`, `recording`, `progress`, `waiting`, `cancel`) and `useCustomGesture(template)`, then `useGesture('peace:start', ...)`.
 - **Try it:** `/diagnostics.html` has a recorder panel (name, countdown, record, "not this", copy/paste JSON, saved in localStorage).
-- **Limits:** static poses only (no swipes or waves yet). A template is tied to the camera's aspect ratio it was recorded with. Don't record something very close to a built-in (`point` vs your own "one finger up"), both will fire.
+- **Limits:** static poses only (for movement see [Motion gestures](#motion-gestures-swipes-and-recorded-movements)). A template is tied to the camera's aspect ratio it was recorded with. Don't record something very close to a built-in (`point` vs your own "one finger up"), both will fire.
+
+## Motion gestures (swipes and recorded movements)
+
+Poses are a hand shape; motions are a hand *moving*.
+
+**Swipes are built in.** A quick sweep of a free hand fires `swipe:left | right | up | down` (and `swipe`), once per swipe:
+
+```ts
+kit.on('swipe:right', (e) => nextSlide())   // e.speed, e.distance, e.handedness
+await Holokit.start({ video, presets: { swipe: { minSpeed: 2, minDistance: 0.5 } } })   // tune, or `swipe: false`
+```
+
+Directions are as the user sees them. A hand that is pinching or making a fist is dragging, not swiping (`ignoreWhile`). After a swipe the same hand is quiet for `cooldownMs` (600), so bringing your hand back doesn't fire the opposite swipe. Distances are in image heights and speeds in image heights per second. `e.speed` lets you scale a reaction to how hard the swipe was (the gesture lab spins the model faster for a faster swipe). To act on what a swipe went through, wherever it started: `stage.pickAlong(e.path)` returns the objects along the swipe's path (most-touched first), and `stage.pickAt({ x, y })` the object under one point. `e.from`, `e.to` and `e.path` are in viewport space.
+
+**Record your own motion** (a wave, a circle, a check mark):
+
+```ts
+const wave = await kit.recordMotion('wave')      // perform it 3 times, pausing between (repeats: 3)
+localStorage.setItem('wave', JSON.stringify(wave))
+
+kit.motion('wave', wave)                         // start recognizing (returns a stop function)
+kit.on('motion:wave', (e) => { /* e.confidence, e.duration, e.handedness */ })
+```
+
+- **How it works:** a *stroke* starts when your palm speeds up and ends when it pauses (~140 ms). The path is resampled to 32 points, centered and scaled, so size, position and speed don't matter, but direction does (a circle clockwise is not counterclockwise). More repetitions make it fit how you really do it; `kit.recordMotion('wave', { into: wave, repeats: 1 })` adds one.
+- **Several motions:** the best match above `enter` (0.7) wins. Use distinct shapes; two similar motions can be confused.
+- **React:** `useCustomMotion(template)`, then `useGesture('motion:wave', cb)` or `useGesture('swipe:left', cb)`.
+- **Try it:** the gesture lab records motions and maps swipes and motions to actions; the solar system uses swipes for speed.
+- **Limits:** one hand's palm path (no finger motion), one stroke at a time, and the end of a movement is only known after a short pause, so recognition fires about 0.3 s after you finish. Thresholds are untested on a real webcam. Swipes can fire by accident when you move a hand to start another gesture; raise `minSpeed` if so.
 
 ## Exploded view (take it apart)
 

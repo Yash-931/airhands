@@ -4,18 +4,22 @@ import { BUILTIN_GESTURES, GestureEngine, type GestureDefinition, type GestureEv
 import type { Classifier } from './gestures/classifiers'
 import { buildTemplate, type PoseTemplate } from './gestures/pose'
 import { capturePoses, type RecordOptions } from './gestures/record'
+import { buildMotionTemplate, motionConfidence, StrokeTracker, type MotionTemplate } from './gestures/motion'
+import { captureMotions, type RecordMotionOptions } from './gestures/record-motion'
+import { palmCenter } from './interactions/geometry'
+import { swipePlugin, type SwipeOptions } from './interactions/swipe'
 import { explodePlugin, type ExplodeOptions } from './interactions/explode'
 import { grabPlugin, type GrabOptions } from './interactions/grab'
 import { rotatePlugin, type RotateOptions } from './interactions/rotate'
 import { scalePlugin, type ScaleOptions } from './interactions/scale'
-import type { ExplodeEvent, GrabEvent, InteractionEvent, RotateEvent, ScaleEvent } from './interactions/types'
+import type { ExplodeEvent, GrabEvent, InteractionEvent, MotionEvent, RotateEvent, ScaleEvent, SwipeDirection, SwipeEvent } from './interactions/types'
 import { CameraSource, type CameraSourceOptions } from './input/camera'
 import type { Plugin } from './plugin'
 import type { Frame, Handedness, InputSource } from './types'
 import { createViewMapper, type ViewMapper, type ViewOptions } from './view'
 
 /** Everything `on('*')` can deliver. Gesture events have a `gesture` field; interactions have `type`. */
-export type HolokitEvent = GestureEvent | InteractionEvent
+export type HolokitEvent = GestureEvent | InteractionEvent | SwipeEvent | MotionEvent
 
 export interface PresetOptions {
   /** One-hand pinch-drag. `false` to leave it out. */
@@ -26,6 +30,8 @@ export interface PresetOptions {
   scale?: false | ScaleOptions
   /** Two-fist pull-apart for exploded views. Only produces events; `createStage` acts on them. */
   explode?: false | ExplodeOptions
+  /** Quick sweeps of a free hand (`swipe:left|right|up|down`). Only produces events. */
+  swipe?: false | SwipeOptions
 }
 
 export interface HolokitOptions {
@@ -64,6 +70,8 @@ export class Holokit {
   private bus = new Emitter<unknown>()
   private frames = new Emitter<Frame>()
   private imageFrames = new Emitter<Frame>()
+  private motions = new Map<string, { template: MotionTemplate; enter: number }>()
+  private strokes: StrokeTracker | null = null
   private smoother: HandSmoother | null
   private unsubscribe: (() => void) | null = null
   private latest: Frame = { timestamp: 0, hands: [] }
@@ -101,6 +109,7 @@ export class Holokit {
         const scale = options.view && p.scale?.aspect === undefined ? { ...p.scale, aspect: () => kit.viewAspect() } : p.scale
         kit.use(scalePlugin(scale))
       }
+      if (p.swipe !== false) kit.use(swipePlugin(p.swipe))
       if (p.explode !== false) {
         const explode = options.view && p.explode?.aspect === undefined ? { ...p.explode, aspect: () => kit.viewAspect() } : p.explode
         kit.use(explodePlugin(explode))
@@ -121,6 +130,8 @@ export class Holokit {
   on(event: `rotate:${GesturePhase}`, cb: (e: RotateEvent) => void): () => void
   on(event: `scale:${GesturePhase}`, cb: (e: ScaleEvent) => void): () => void
   on(event: `explode:${GesturePhase}`, cb: (e: ExplodeEvent) => void): () => void
+  on(event: 'swipe' | `swipe:${SwipeDirection}`, cb: (e: SwipeEvent) => void): () => void
+  on(event: 'motion' | `motion:${string}`, cb: (e: MotionEvent) => void): () => void
   on(event: '*', cb: (e: HolokitEvent) => void): () => void
   on(event: string, cb: (e: GestureEvent) => void): () => void
   on(event: string, cb: (e: never) => void): () => void {
@@ -146,6 +157,11 @@ export class Holokit {
     this.viewOptions = { ...this.viewOptions, ...patch }
     this.mapper = createViewMapper(this.viewOptions)
     return this
+  }
+
+  /** Map a point from normalized camera-image space to viewport space (through `fit`/`zone`). */
+  toViewport<T extends { x: number; y: number }>(p: T): T {
+    return this.mapper.mapPoint(p, this.imageSize)
   }
 
   /** The viewport aspect ratio currently used for view mapping. */
@@ -189,6 +205,47 @@ export class Holokit {
   /** Width / height of the camera image, once the source has reported it. */
   imageAspect(): number | undefined {
     return this.imageSize ? this.imageSize.width / this.imageSize.height : undefined
+  }
+
+  /**
+   * Record a motion by example (a wave, a circle, a check mark): perform it a few times (default 3),
+   * pausing between repetitions. Resolves with a template (plain JSON). Pass `into` to add the
+   * repetitions to a template you recorded before.
+   *
+   *     const wave = await kit.recordMotion('wave')
+   *     kit.motion('wave', wave)
+   *     kit.on('motion:wave', () => ...)
+   */
+  async recordMotion(name: string, options: RecordMotionOptions & { into?: MotionTemplate; tolerance?: number } = {}): Promise<MotionTemplate> {
+    const { shapes, aspect } = await captureMotions((cb) => this.onImageFrame(cb), { ...options, aspect: options.aspect ?? options.into?.aspect ?? this.imageAspect() })
+    return buildMotionTemplate(name, [...(options.into?.samples ?? []), ...shapes], { aspect, tolerance: options.tolerance })
+  }
+
+  /**
+   * Start recognizing a recorded motion. When the hand makes a movement (it speeds up, then pauses)
+   * that matches the template at `enter` confidence or better, `motion:<name>` fires once. Returns a function that stops it.
+   */
+  motion(name: string, template: MotionTemplate, { enter = 0.7 }: { enter?: number } = {}): () => void {
+    motionConfidence(template, [{ x: 0, y: 0 }, { x: 1, y: 1 }]) // validates the template
+    this.motions.set(name, { template, enter })
+    this.strokes ??= new StrokeTracker((stroke, key) => {
+      const aspect = this.imageAspect() ?? 4 / 3
+      let best: { name: string; confidence: number } | null = null
+      for (const [n, m] of this.motions) {
+        const scale = m.template.aspect / aspect
+        const confidence = motionConfidence(m.template, stroke.points.map((p) => ({ x: p.x * scale, y: p.y })))
+        if (confidence >= m.enter && (!best || confidence > best.confidence)) best = { name: n, confidence }
+      }
+      if (!best) return
+      const e: MotionEvent = { type: 'motion', phase: 'start', name: best.name, confidence: best.confidence, handedness: key as Handedness, timestamp: stroke.points[stroke.points.length - 1]!.t, duration: stroke.duration }
+      this.bus.emit(`motion:${best.name}`, e)
+      this.bus.emit('motion', e)
+    })
+    return () => void this.motions.delete(name)
+  }
+
+  removeMotion(name: string): void {
+    this.motions.delete(name)
   }
 
   /**
@@ -253,10 +310,23 @@ export class Holokit {
     this.smoother?.reset()
   }
 
+  private trackMotion(frame: Frame): void {
+    const tracker = this.strokes!
+    const aspect = frame.size ? frame.size.width / frame.size.height : (this.imageAspect() ?? 4 / 3)
+    const present = new Set<string>()
+    for (const h of frame.hands) {
+      present.add(h.handedness)
+      const c = palmCenter(h)
+      tracker.feed(h.handedness, c.x * aspect, c.y, frame.timestamp)
+    }
+    for (const key of tracker.keys()) if (!present.has(key)) tracker.lost(key)
+  }
+
   private handleFrame(raw: Frame): void {
     const image = this.smoother ? this.smoother.smooth(raw) : raw
     this.imageSize = image.size
     this.imageFrames.emit('frame', image)
+    if (this.motions.size > 0) this.trackMotion(image)
     this.engine.process(image) // classify on the raw image, where thresholds were tuned
     const frame = this.mapper.mapFrame(image)
     this.latest = frame

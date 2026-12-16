@@ -792,3 +792,32 @@ describe('stage: pulling a part out of an exploded model', () => {
   })
 })
 
+describe('stage: pickAt and pickAlong', () => {
+  it('finds the object under a point', async () => {
+    const { stage } = await setup()
+    const a = box(-2, 0)
+    stage.add(a)
+    expect(stage.pickAt(img(-2, 0))).toBe(a)
+    expect(stage.pickAt(img(2, 2))).toBeNull()
+  })
+
+  it('lists what a path crossed, most-touched first, even if it started on nothing and skipped between points', async () => {
+    const { stage } = await setup({ pickRadius: 0 })
+    const big = box(-1, 0)
+    big.scale.setScalar(2)
+    const small = box(1.5, 0)
+    small.scale.setScalar(0.4)
+    stage.add(big).add(small)
+    big.updateMatrixWorld()
+    small.updateMatrixWorld()
+
+    // Two points far apart, on either side of the small box: only the in-between sampling can see it.
+    const crossed = stage.pickAlong([img(1, 2), img(1, 1.5), img(1.5 - 1.2, 0), img(3, 0)])
+    expect(crossed.map((c) => c.object)).toContain(small)
+    expect(stage.pickAlong([img(-3, 3), img(-3, 2.5)])).toEqual([])
+    const both = stage.pickAlong([img(-1, 0), img(-0.9, 0), img(1.5, 0)])
+    expect(both[0]!.object).toBe(big)
+    expect(both.map((c) => c.object)).toContain(small)
+  })
+})
+

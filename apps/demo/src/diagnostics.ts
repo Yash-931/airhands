@@ -171,7 +171,7 @@ async function begin(source: InputSource | undefined) {
   })
   kit.on('*', (e) => {
     if (e.phase === 'update') return
-    const name = 'gesture' in e ? e.gesture : e.type
+    const name = 'gesture' in e ? e.gesture : 'direction' in e ? `swipe:${e.direction}` : 'name' in e ? `motion:${e.name} (${e.confidence.toFixed(2)})` : e.type
     const who = 'handedness' in e ? `${e.handedness} ` : ''
     log(`${who}${name}:${e.phase}`, e.phase)
   })

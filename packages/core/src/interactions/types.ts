@@ -69,3 +69,41 @@ export interface ExplodeEvent extends InteractionBase {
 }
 
 export type InteractionEvent = GrabEvent | RotateEvent | ScaleEvent | ExplodeEvent
+
+export type SwipeDirection = 'left' | 'right' | 'up' | 'down'
+
+/** A quick sweep of a free hand. Fired once per swipe. */
+export interface SwipeEvent {
+  type: 'swipe'
+  /** Momentary events have no start/end: they report `'start'`, so `'*'` handlers can read `phase` on every event. */
+  phase: 'start'
+  direction: SwipeDirection
+  handedness: Handedness
+  /** Distance travelled, in image heights. */
+  distance: number
+  /** Image heights per second. */
+  speed: number
+  timestamp: number
+  /** Where the palm was at the start and end of the swipe (viewport space, like every other event position). */
+  from: Vec2
+  to: Vec2
+  /**
+   * The palm's path during the swipe (viewport space, a handful of points from `from` to `to`).
+   * Hit-test along it (`stage.pickAlong(e.path)`) to find what the swipe went through.
+   */
+  path: Vec2[]
+}
+
+/** A recorded motion (a wave, a circle...) was recognized. */
+export interface MotionEvent {
+  type: 'motion'
+  phase: 'start'
+  /** The name you recorded it under. */
+  name: string
+  /** Match quality, 0..1. */
+  confidence: number
+  handedness: Handedness
+  timestamp: number
+  /** How long the movement took (ms). */
+  duration: number
+}

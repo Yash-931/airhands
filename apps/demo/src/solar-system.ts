@@ -170,6 +170,10 @@ if (pause) {
   kit.on('pause:start', () => (paused = !paused))
   $('paused').textContent = 'Your recorded "pause" gesture is active.'
 }
+// Swipe with an open hand: right speeds time up, left slows it down.
+const nudge = (by: number) => (speed.value = String(Math.min(8, Math.max(0, Number(speed.value) + by))))
+kit.on('swipe:right', () => nudge(1))
+kit.on('swipe:left', () => nudge(-1))
 const speedVal = $('speedVal')
 const showSpeed = () => (speedVal.textContent = paused ? 'paused' : `${Number(speed.value).toFixed(1)}×`)
 speed.addEventListener('input', showSpeed)

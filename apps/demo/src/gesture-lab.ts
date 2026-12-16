@@ -1,5 +1,6 @@
-import { explodePlugin, grabPlugin, rotatePlugin, scalePlugin, type Anchor, type Holokit } from 'holokit'
+import { explodePlugin, grabPlugin, rotatePlugin, scalePlugin, type Anchor, type Holokit, type SwipeEvent } from 'holokit'
 import { createStage, glow, handOverlay } from 'holokit/three'
+import { Box3, Vector3, type Object3D } from 'three'
 import { makeFrame, makeHand } from 'holokit/testing'
 import { buildReactor } from './sample-reactor'
 import { mountRecorder } from './recorder-panel'
@@ -11,13 +12,53 @@ reactor.scale.setScalar(2.2)
 scene.add(reactor)
 
 // ── what each action does to the scene ───────────────────────────────────────
-let spinning = false
+interface Spin { yaw: number; pitch: number; friction: number } // radians per second; friction slows a flicked spin
+const spins = new Map<Object3D, Spin>()
+const spinOf = (o: Object3D) => spins.get(o) ?? (spins.set(o, { yaw: 0, pitch: 0, friction: 0 }), spins.get(o)!)
 let flash = 0
+
+const Y = new Vector3(0, 1, 0)
+const X = new Vector3(1, 0, 0)
+const box = new Box3()
+const before = new Vector3()
+const pivot = new Vector3()
+/** Turn an object about its own middle (a part's node origin can be anywhere). Assumes it sits directly in the scene. */
+function turn(o: Object3D, yaw: number, pitch: number) {
+  o.updateWorldMatrix(true, true)
+  box.setFromObject(o).getCenter(before)
+  pivot.copy(before)
+  o.worldToLocal(pivot)
+  o.rotateOnWorldAxis(Y, yaw)
+  o.rotateOnWorldAxis(X, pitch)
+  o.updateWorldMatrix(true, true)
+  o.position.add(before.sub(o.localToWorld(pivot)))
+}
+
 onFrame((dt) => {
-  if (spinning) reactor.rotation.y += dt * 1.6
+  for (const [o, spin] of spins) {
+    turn(o, spin.yaw * dt, spin.pitch * dt)
+    const damp = Math.exp(-spin.friction * dt)
+    spin.yaw *= damp
+    spin.pitch *= damp
+    if (Math.abs(spin.yaw) < 0.05 && Math.abs(spin.pitch) < 0.05) spins.delete(o)
+  }
   flash *= 0.92
   glow(reactor, Math.max(flash, hoverGoal))
 })
+
+/**
+ * The thing an action should act on. A swipe goes to whatever its path crossed, wherever it started:
+ * a pulled-out part wins over the whole reactor (it is the more specific target), and a sweep over
+ * nothing spins the reactor. Other triggers (a pose, a motion) use what the hand is over.
+ */
+const targetOf = (e?: unknown): Object3D => {
+  if (e && (e as { type?: string }).type === 'swipe') {
+    const crossed = stage.pickAlong((e as SwipeEvent).path)
+    return (crossed.find((c) => c.object !== reactor) ?? crossed[0])?.object ?? reactor
+  }
+  return stage.hovered ?? reactor
+}
+
 let hoverGoal = 0
 
 const logEl = $('log')
@@ -29,10 +70,34 @@ const log = (text: string) => {
 }
 
 /** Things a gesture can DO (fire once when it starts). */
-const EVENT_ACTIONS: Record<string, { label: string; run: (kit: Holokit) => void }> = {
-  spin: { label: 'Toggle spin', run: () => (spinning = !spinning) },
+const EVENT_ACTIONS: Record<string, { label: string; hint?: string; run: (kit: Holokit, e?: unknown) => void }> = {
+  spin: {
+    label: 'Spin',
+    hint: 'swipe: speed sets the spin',
+    run: (_kit, e) => {
+      const target = targetOf(e)
+      const spin = spinOf(target)
+      const swipe = e && (e as { type?: string }).type === 'swipe' ? (e as SwipeEvent) : null
+      if (!swipe) {
+        // A pose or motion has no speed: toggle a steady spin.
+        const on = spin.yaw !== 0 || spin.pitch !== 0
+        Object.assign(spin, on ? { yaw: 0, pitch: 0 } : { yaw: 1.6, pitch: 0, friction: 0 })
+        return
+      }
+      // A swipe flicks it: the faster the swipe, the faster it spins, then it coasts to a stop.
+      // Swipe the same way again to spin faster, the other way to slow it down.
+      const v = Math.min(swipe.speed * 1.6, 24)
+      spin.friction = 0.7
+      if (swipe.direction === 'left') spin.yaw -= v
+      else if (swipe.direction === 'right') spin.yaw += v
+      else if (swipe.direction === 'up') spin.pitch -= v
+      else spin.pitch += v
+      spin.yaw = Math.max(-30, Math.min(30, spin.yaw))
+      spin.pitch = Math.max(-30, Math.min(30, spin.pitch))
+    },
+  },
   flash: { label: 'Flash', run: () => (flash = 1) },
-  flip: { label: 'Flip 180°', run: () => (reactor.rotation.y += Math.PI) },
+  flip: { label: 'Flip 180°', run: (_kit, e) => turn(targetOf(e), Math.PI, 0) },
   reset: { label: 'Reset', run: () => reset() },
 }
 
@@ -60,6 +125,7 @@ const stage = createStage(kit, { camera, minScale: 0.4, maxScale: 3 })
 stage.add(reactor, { explode: true })
 handOverlay(kit, scene, { camera, depth: 3 })
 stage.on('hover', (e) => (hoverGoal = e.object ? 0.4 : 0))
+stage.on('attach', (e) => spins.delete(e.part)) // back inside the model: it moves with it again
 stage.on('select', () => (hoverGoal = 1))
 stage.on('release', () => (hoverGoal = 0))
 
@@ -68,7 +134,7 @@ function reset() {
   reactor.position.set(0, 0, 0)
   reactor.rotation.set(0, 0, 0)
   reactor.scale.setScalar(2.2)
-  spinning = false
+  spins.clear()
 }
 
 // ── mapping: action -> gesture ───────────────────────────────────────────────
@@ -109,10 +175,11 @@ function applyMapping() {
   for (const [id, action] of Object.entries(EVENT_ACTIONS)) {
     const g = mapping[id]
     if (!g || g === 'none') continue
+    // A pose fires on `<name>:start`; swipes and motions already carry their full event name (`swipe:left`, `motion:wave`).
     offs.push(
-      kit.on(`${g}:start`, () => {
-        action.run(kit)
-        log(`${g} → ${action.label}`)
+      kit.on((g.includes(':') ? g : `${g}:start`) as 'swipe', (e) => {
+        action.run(kit, e)
+        log(`${g} → ${action.label}${'speed' in e ? ` (${e.speed.toFixed(1)}/s)` : ''}`)
       }),
     )
   }
@@ -138,13 +205,15 @@ function warn() {
 const mapEl = $('map')
 const chips = $('chips')
 let gestureNames = [...BUILTINS]
+const SWIPES = ['swipe:left', 'swipe:right', 'swipe:up', 'swipe:down']
+let momentEvents = [...SWIPES]
 
 function renderMap() {
   const options = (current: string, none: boolean) =>
-    [...(none ? ['none'] : []), ...gestureNames].map((g) => `<option value="${g}" ${g === current ? 'selected' : ''}>${g}</option>`).join('')
+    [...(none ? ['none', ...momentEvents] : []), ...gestureNames].map((g) => `<option value="${g}" ${g === current ? 'selected' : ''}>${g}</option>`).join('')
   mapEl.innerHTML =
     PRESET_ACTIONS.map((a) => `<div class="what">${a.label}<small>${a.hint}</small></div><select data-id="${a.id}">${options(mapping[a.id]!, false)}</select>`).join('') +
-    Object.entries(EVENT_ACTIONS).map(([id, a]) => `<div class="what">${a.label}<small>fires once</small></div><select data-id="${id}">${options(mapping[id]!, true)}</select>`).join('')
+    Object.entries(EVENT_ACTIONS).map(([id, a]) => `<div class="what">${a.label}<small>${a.hint ?? 'fires once'}</small></div><select data-id="${id}">${options(mapping[id]!, true)}</select>`).join('')
   mapEl.querySelectorAll('select').forEach((sel) =>
     sel.addEventListener('change', () => {
       mapping[sel.dataset.id!] = sel.value
@@ -153,10 +222,11 @@ function renderMap() {
   )
 }
 
-mountRecorder(kit, $('recorder'), (templates) => {
+mountRecorder(kit, $('recorder'), (templates, motions) => {
   gestureNames = [...BUILTINS, ...templates.map((t) => t.name)]
+  momentEvents = [...SWIPES, ...motions.map((m) => `motion:${m.name}`)]
   // A mapping that points at a deleted gesture falls back to its default.
-  for (const [id, g] of Object.entries(mapping)) if (g !== 'none' && !gestureNames.includes(g)) mapping[id] = PRESET_ACTIONS.find((a) => a.id === id)?.gesture ?? 'none'
+  for (const [id, g] of Object.entries(mapping)) if (g !== 'none' && !gestureNames.includes(g) && !momentEvents.includes(g)) mapping[id] = PRESET_ACTIONS.find((a) => a.id === id)?.gesture ?? 'none'
   renderMap()
   applyMapping()
   for (const el of [...chips.children]) if (!gestureNames.includes(el.textContent!)) el.remove()

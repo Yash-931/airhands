@@ -3,8 +3,8 @@ import ReactThreeTestRenderer from '@react-three/test-renderer'
 import { StrictMode, createRef, type ReactElement } from 'react'
 import { BoxGeometry, Group, Vector3, type Mesh, type Scene, type ShaderMaterial } from 'three'
 import { describe, expect, it, vi } from 'vitest'
-import { buildTemplate, extractPose, palmCenter, pinchPoint, type Holokit, type Vec2 } from '../src'
-import { AdaptiveQuality, HandOverlay, Hologram, HolokitProvider, Interactive, Model, Stage, VideoBackground, useCustomGesture, useGesture, useGestureRecorder, useHolokit, useHolokitStatus, type GestureRecorder } from '../src/r3f'
+import { buildMotionTemplate, motionShape, buildTemplate, extractPose, palmCenter, pinchPoint, type Holokit, type Vec2 } from '../src'
+import { AdaptiveQuality, HandOverlay, Hologram, HolokitProvider, Interactive, Model, Stage, VideoBackground, useCustomGesture, useCustomMotion, useGesture, useGestureRecorder, useHolokit, useHolokitStatus, type GestureRecorder } from '../src/r3f'
 import type { LoadedModel } from '../src/three'
 import { makeGlb } from './glb'
 import { MockSource, makeFrame, makeHand, type Pose } from '../src/testing'
@@ -587,4 +587,31 @@ describe('recorded gestures', () => {
     expect(recorder!.recording).toBe(false)
     await renderer.unmount()
   })
+
+  it('useCustomMotion recognizes a recorded motion while mounted, and swipes arrive through useGesture', async () => {
+    const circle = Array.from({ length: 25 }, (_, i) => ({ x: Math.cos((i / 24) * Math.PI * 2 - Math.PI / 2) * 0.13, y: Math.sin((i / 24) * Math.PI * 2 - Math.PI / 2) * 0.1 + 0.1 }))
+    const motion = buildMotionTemplate('loop', [motionShape(circle)])
+    const seen: string[] = []
+    function Probe() {
+      useCustomMotion(motion)
+      useGesture('motion:loop', () => seen.push('loop'))
+      useGesture('swipe:right', () => seen.push('swipe'))
+      return null
+    }
+    const { renderer, push } = await mount((s) => (
+      <HolokitProvider source={s} {...providerProps}>
+        <Probe />
+      </HolokitProvider>
+    ))
+    const hold = (x: number, y: number, n: number) => {
+      for (let i = 0; i < n; i++) push(makeHand('open', { dx: x, dy: y }))
+    }
+    for (let i = 0; i <= 8; i++) push(makeHand('open', { dx: i * 0.06 })) // a quick sweep to the right
+    hold(0.48, 0, 20)
+    for (const p of circle) push(makeHand('open', { dx: 0.48 + p.x, dy: p.y }))
+    hold(0.48, 0.0, 20)
+    expect(seen).toEqual(['swipe', 'loop'])
+    await renderer.unmount()
+  })
 })
+

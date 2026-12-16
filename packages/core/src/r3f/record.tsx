@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GestureOptions } from '../holokit'
+import type { MotionTemplate } from '../gestures/motion'
 import { fromTemplate, type PoseTemplate } from '../gestures/pose'
 import type { RecordOptions } from '../gestures/record'
 import { useHolokit } from './provider'
@@ -16,6 +17,19 @@ export function useCustomGesture(template: PoseTemplate | null | undefined, opti
     kit.gesture(template.name, fromTemplate(template), { enter, exit, minHoldMs: minHoldMs ?? 80 })
     return () => kit.engine.remove(template.name)
   }, [kit, template, enter, exit, minHoldMs])
+}
+
+/**
+ * Teach the kit a recorded motion while mounted. Listen with `useGesture('motion:wave', cb)`.
+ * `null` removes it.
+ */
+export function useCustomMotion(template: MotionTemplate | null | undefined, options: { enter?: number } = {}): void {
+  const kit = useHolokit()
+  const { enter } = options
+  useEffect(() => {
+    if (!kit || !template) return
+    return kit.motion(template.name, template, { enter })
+  }, [kit, template, enter])
 }
 
 export interface GestureRecorder {

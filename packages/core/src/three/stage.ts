@@ -71,6 +71,13 @@ export interface Stage {
    * it has no explode option or fewer than 2 parts. Read or set `.amount` (0..1) from your own code.
    */
   explodedView(object: Object3D): ExplodedView | null
+  /** The object under a viewport point (x, y in 0..1, y down), or null. Uses the stage's hit-testing and `pickRadius`. */
+  pickAt(point: Vec2): Object3D | null
+  /**
+   * The objects a path went through (e.g. a swipe's `path`), most-touched first, each with how many
+   * of the path's points were over it. Use it to find what a gesture crossed, wherever it started.
+   */
+  pickAlong(path: readonly Vec2[]): { object: Object3D; hits: number }[]
   on<K extends keyof StageEvents>(event: K, cb: (e: StageEvents[K]) => void): () => void
   /** Unhook from the kit and release anything held. */
   dispose(): void
@@ -508,6 +515,21 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
       })
       rebuild()
       return stage
+    },
+    pickAt: (point) => pick(point),
+    pickAlong(path) {
+      // Also test between the recorded points, so a fast sweep can't skip over a small object.
+      const counts = new Map<Object3D, number>()
+      for (let i = 0; i < path.length; i++) {
+        const a = path[i]!
+        const b = path[i + 1] ?? a
+        const steps = i + 1 < path.length ? 4 : 1
+        for (let k = 0; k < steps; k++) {
+          const o = pick({ x: a.x + ((b.x - a.x) * k) / steps, y: a.y + ((b.y - a.y) * k) / steps })
+          if (o) counts.set(o, (counts.get(o) ?? 0) + 1)
+        }
+      }
+      return [...counts].map(([object, hits]) => ({ object, hits })).sort((x, y) => y.hits - x.hits)
     },
     explodedView(object) {
       const entry = objects.get(object)

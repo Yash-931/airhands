@@ -1,16 +1,20 @@
-import { BUILTIN_GESTURES, buildTemplate, fromTemplate, templateSeparation, type Holokit, type PoseTemplate } from 'holokit'
+import { BUILTIN_GESTURES, buildTemplate, fromTemplate, templateSeparation, type Holokit, type MotionTemplate, type PoseTemplate } from 'holokit'
 
 /** Where recorded gestures are kept, shared by every example page on this origin. */
 export const GESTURE_STORE = 'holokit.diagnostics.gestures'
+export const MOTION_STORE = 'holokit.diagnostics.motions'
 
 export interface RecorderPanel {
   readonly templates: ReadonlyMap<string, PoseTemplate>
+  readonly motions: ReadonlyMap<string, MotionTemplate>
   /** Teach the kit a template (and remember it). */
   install(t: PoseTemplate): void
 }
 
 const STYLE = `
 .rp .rec { display: flex; gap: 6px; margin: 6px 0; }
+.rp select { width: 62px; font: inherit; color: #cbd5e1; background: #05080d; border: 1px solid #1e293b; border-radius: 6px; padding: 4px; }
+.rp .tag { color: #f59e0b; font-size: 10px; }
 .rp input { flex: 1; min-width: 0; font: inherit; color: #cbd5e1; background: #05080d; border: 1px solid #1e293b; border-radius: 6px; padding: 6px 8px; }
 .rp button { font: inherit; color: #22d3ee; background: transparent; border: 1px solid #22d3ee; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
 .rp button:hover { background: rgba(34, 211, 238, .12); }
@@ -29,7 +33,7 @@ const STYLE = `
  * optionally add "not this" poses, copy/paste as JSON. Gestures are installed in the kit and kept
  * in localStorage so other pages pick them up.
  */
-export function mountRecorder(kit: Holokit, root: HTMLElement, onChange: (templates: PoseTemplate[]) => void = () => {}): RecorderPanel {
+export function mountRecorder(kit: Holokit, root: HTMLElement, onChange: (templates: PoseTemplate[], motions: MotionTemplate[]) => void = () => {}): RecorderPanel {
   if (!document.getElementById('rp-style')) {
     const style = document.createElement('style')
     style.id = 'rp-style'
@@ -38,46 +42,58 @@ export function mountRecorder(kit: Holokit, root: HTMLElement, onChange: (templa
   }
   root.classList.add('rp')
   root.innerHTML = `
-    <div class="rec"><input class="name" placeholder="name, e.g. peace" maxlength="24" /><button class="record">Record</button></div>
-    <div class="status">Hold a pose, wobble it slightly, and hold ~2 s. Records one hand.</div>
+    <div class="rec"><select class="kind"><option value="pose">pose</option><option value="motion">motion</option></select><input class="name" placeholder="name, e.g. peace" maxlength="24" /><button class="record">Record</button></div>
+    <div class="status"></div>
     <div class="progress"><i></i></div>
     <div class="list"></div>
-    <div class="rec"><button class="ghost not" title="Record a pose that must NOT match the selected gesture">+ not this</button><button class="ghost export">Copy JSON</button><button class="ghost import">Paste JSON</button></div>`
+    <div class="rec"><button class="ghost not" title="Poses: record a pose that must NOT match the selected gesture. Motions: add one more repetition.">+ more</button><button class="ghost export">Copy JSON</button><button class="ghost import">Paste JSON</button></div>`
   const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!
   const status = q('.status')
   const bar = q('.progress i')
   const nameEl = q<HTMLInputElement>('.name')
 
   const templates = new Map<string, PoseTemplate>()
-  let selected: string | null = null
+  const motions = new Map<string, MotionTemplate>()
+  const kind = q<HTMLSelectElement>('.kind')
+  const hint = () => (status.textContent = kind.value === 'pose' ? 'Hold a pose, wobble it slightly, and hold ~2 s. Records one hand.' : 'Move your hand (a wave, a circle, a check mark), pause, and repeat 3 times.')
+  kind.addEventListener('change', hint)
+  hint()
+  let selected: string | null = null // 'p:<name>' or 'm:<name>'
   let busy = false
 
   const persist = () => {
     localStorage.setItem(GESTURE_STORE, JSON.stringify([...templates.values()]))
-    onChange([...templates.values()])
+    localStorage.setItem(MOTION_STORE, JSON.stringify([...motions.values()]))
+    onChange([...templates.values()], [...motions.values()])
   }
 
   const renderList = () => {
-    q('.list').innerHTML = [...templates.keys()]
-      .map((n) => `<div class="grow ${n === selected ? 'sel' : ''}" data-n="${n}"><span class="nm">${n}</span><span class="num">${templates.get(n)!.samples.length} poses</span><button data-del="${n}">×</button></div>`)
-      .join('')
-    q('.list').querySelectorAll<HTMLElement>('.grow').forEach((row) => {
-      row.addEventListener('click', (e) => {
+    const row = (n: string, tag: string, count: number) =>
+      `<div class="grow ${tag + n === selected ? 'sel' : ''}" data-n="${tag}${n}"><span class="nm">${n}</span><span class="num">${tag === 'm:' ? `<span class="tag">motion</span> ${count}x` : `${count} poses`}</span><button data-del="${tag}${n}">×</button></div>`
+    q('.list').innerHTML = [...templates].map(([n, t]) => row(n, 'p:', t.samples.length)).join('') + [...motions].map(([n, t]) => row(n, 'm:', t.samples.length)).join('')
+    q('.list').querySelectorAll<HTMLElement>('.grow').forEach((el) => {
+      el.addEventListener('click', (e) => {
         const del = (e.target as HTMLElement).dataset.del
         if (del) {
-          templates.delete(del)
-          kit.engine.remove(del)
+          const name = del.slice(2)
+          if (del.startsWith('m:')) (motions.delete(name), kit.removeMotion(name))
+          else (templates.delete(name), kit.engine.remove(name))
           if (selected === del) selected = null
           persist()
-        } else selected = row.dataset.n!
+        } else selected = el.dataset.n!
         renderList()
       })
     })
   }
 
-  const install = (t: PoseTemplate) => {
-    templates.set(t.name, t)
-    kit.gesture(t.name, fromTemplate(t), { minHoldMs: 80 })
+  const install = (t: PoseTemplate | MotionTemplate) => {
+    if ('kind' in t && t.kind === 'motion') {
+      motions.set(t.name, t)
+      kit.motion(t.name, t)
+    } else {
+      templates.set(t.name, t as PoseTemplate)
+      kit.gesture(t.name, fromTemplate(t as PoseTemplate), { minHoldMs: 80 })
+    }
     persist()
     renderList()
   }
@@ -90,8 +106,16 @@ export function mountRecorder(kit: Holokit, root: HTMLElement, onChange: (templa
   } catch {
     /* ignore a corrupt store */
   }
+  try {
+    for (const t of JSON.parse(localStorage.getItem(MOTION_STORE) ?? '[]') as MotionTemplate[]) {
+      motions.set(t.name, t)
+      kit.motion(t.name, t)
+    }
+  } catch {
+    /* ignore a corrupt store */
+  }
   renderList()
-  queueMicrotask(() => onChange([...templates.values()]))
+  queueMicrotask(() => onChange([...templates.values()], [...motions.values()]))
 
   async function capture(label: string): Promise<number[][] | null> {
     if (busy) return null
@@ -117,37 +141,78 @@ export function mountRecorder(kit: Holokit, root: HTMLElement, onChange: (templa
     }
   }
 
+  /** Record a motion: three repetitions (or `repeats`), with live progress. */
+  async function captureMotion(name: string, repeats: number, into?: MotionTemplate): Promise<MotionTemplate | null> {
+    if (busy) return null
+    busy = true
+    try {
+      for (let n = 3; n > 0; n--) {
+        status.textContent = `Recording motion "${name}": get ready… ${n}`
+        await new Promise((r) => setTimeout(r, 900))
+      }
+      return await kit.recordMotion(name, {
+        repeats,
+        into,
+        onProgress: (p) => {
+          bar.style.width = `${(p.done / p.repeats) * 100}%`
+          status.textContent = p.waiting ? 'Waiting for a hand…' : `Move, then pause. Repetition ${Math.min(p.done + 1, p.repeats)} of ${p.repeats}…`
+        },
+      })
+    } catch (err) {
+      status.textContent = err instanceof Error ? err.message : String(err)
+      return null
+    } finally {
+      bar.style.width = '0'
+      busy = false
+    }
+  }
+
   q('.record').addEventListener('click', async () => {
     const name = nameEl.value.trim().replace(/[^\w-]/g, '')
     if (!name) return void (status.textContent = 'Give the gesture a name first.')
+    if (kind.value === 'motion') {
+      const t = await captureMotion(name, 3)
+      if (!t) return
+      install(t)
+      selected = `m:${name}`
+      renderList()
+      status.textContent = `Saved motion "${name}". Do it again; use "+ more" to add repetitions if it misses.`
+      return
+    }
     const samples = await capture(`Recording "${name}"`)
     if (!samples) return
     const t = buildTemplate(name, samples, [], { aspect: kit.imageAspect() })
     const clash = [...templates.values()].filter((o) => o.name !== name && templateSeparation(t, o) < 1)
     const replaces = BUILTIN_GESTURES.some((d) => d.name === name) ? ' (this replaces the built-in gesture of that name!)' : ''
     install(t)
-    selected = name
+    selected = `p:${name}`
     renderList()
     status.textContent = `Saved "${name}" (${samples.length} poses).${replaces}` + (clash.length ? ` Warning: too close to ${clash.map((c) => c.name).join(', ')}.` : ' Try it now.')
   })
 
   q('.not').addEventListener('click', async () => {
     if (!selected) return void (status.textContent = 'Select a gesture in the list first.')
-    const samples = await capture(`Recording "not ${selected}"`)
+    const name = selected.slice(2)
+    if (selected.startsWith('m:')) {
+      const t = await captureMotion(name, 1, motions.get(name))
+      if (t) (install(t), (status.textContent = `Added a repetition to "${name}" (${t.samples.length} total).`))
+      return
+    }
+    const samples = await capture(`Recording "not ${name}"`)
     if (!samples) return
-    const old = templates.get(selected)!
+    const old = templates.get(name)!
     install({ ...old, negatives: [...old.negatives, ...samples] })
-    status.textContent = `"${selected}" now ignores that pose.`
+    status.textContent = `"${name}" now ignores that pose.`
   })
 
   q('.export').addEventListener('click', async () => {
-    await navigator.clipboard.writeText(JSON.stringify([...templates.values()]))
+    await navigator.clipboard.writeText(JSON.stringify([...templates.values(), ...motions.values()]))
     status.textContent = 'Copied. Paste it into your app and use fromTemplate().'
   })
 
   q('.import').addEventListener('click', async () => {
     try {
-      const list = JSON.parse(await navigator.clipboard.readText()) as PoseTemplate | PoseTemplate[]
+      const list = JSON.parse(await navigator.clipboard.readText()) as PoseTemplate | MotionTemplate | (PoseTemplate | MotionTemplate)[]
       for (const t of Array.isArray(list) ? list : [list]) install(t)
       status.textContent = 'Imported.'
     } catch {
@@ -155,5 +220,5 @@ export function mountRecorder(kit: Holokit, root: HTMLElement, onChange: (templa
     }
   })
 
-  return { templates, install }
+  return { templates, motions, install }
 }
