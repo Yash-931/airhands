@@ -1,4 +1,4 @@
-import { Box3, Matrix3, Matrix4, Vector3, type Mesh, type Object3D } from 'three'
+import { Box3, Matrix3, Matrix4, Quaternion, Vector3, type Mesh, type Object3D } from 'three'
 
 export interface ExplodeViewOptions {
   /**
@@ -21,6 +21,16 @@ export interface ExplodeViewOptions {
    * apart along one axis of the model, like an exploded stack.
    */
   axis?: 'radial' | 'x' | 'y' | 'z'
+  /**
+   * With a stage: while the model is taken apart, a pinch on one part pulls it out as its own object
+   * (move, rotate, scale it independently). Default true.
+   */
+  grabParts?: boolean
+  /**
+   * A pulled-out part dropped within this distance of its place (as a fraction of the model's size)
+   * snaps back into the model. 0 turns snapping off. Default 0.12.
+   */
+  snap?: number
 }
 
 export interface ExplodedView {
@@ -28,7 +38,22 @@ export interface ExplodedView {
   readonly parts: readonly Object3D[]
   /** 0 = assembled, 1 = fully exploded. Setting it moves the parts (clamped to 0..1). */
   amount: number
-  /** Back to assembled. */
+  /** The part that contains `node` (a mesh, say), or null. */
+  partOf(node: Object3D): Object3D | null
+  /** Model size (its largest dimension) in the model's own units. */
+  readonly size: number
+  /**
+   * Pull a part out of the model so it can be moved on its own: it is re-parented to `to` (default:
+   * the model's parent) keeping its look and place. False if it can't be (no parent to give it to).
+   */
+  detach(part: Object3D, to?: Object3D): boolean
+  /** Put a pulled-out part back in the model, in its place for the current `amount`. */
+  attach(part: Object3D): void
+  /** Whether a part is currently pulled out. */
+  isDetached(part: Object3D): boolean
+  /** World position where a part sits in the model right now (for snapping back). */
+  homeOf(part: Object3D, out: Vector3): Vector3
+  /** Everything back to assembled: pulled-out parts return and every part's turn and scale are undone. */
   reset(): void
   /** Back to assembled; the view must not be used afterwards. */
   dispose(): void
@@ -126,9 +151,23 @@ export function createExplodedView(root: Object3D, options: ExplodeViewOptions =
     return d.applyMatrix3(new Matrix3().setFromMatrix4(parentToRoot).invert())
   })
 
+  const restQuat = parts.map((p) => p.quaternion.clone())
+  const restScale = parts.map((p) => p.scale.clone())
+  const homes = parts.map((p) => p.parent!)
+  const free = new Set<number>()
   let amount = 0
+  const place = (i: number) => parts[i]!.position.copy(rest[i]!).addScaledVector(travel[i]!, amount)
   const apply = () => {
-    for (let i = 0; i < parts.length; i++) parts[i]!.position.copy(rest[i]!).addScaledVector(travel[i]!, amount)
+    for (let i = 0; i < parts.length; i++) if (!free.has(i)) place(i)
+  }
+
+  const attach = (part: Object3D) => {
+    const i = parts.indexOf(part)
+    if (i < 0 || !free.delete(i)) return
+    homes[i]!.attach(part)
+    part.quaternion.copy(restQuat[i]!)
+    part.scale.copy(restScale[i]!)
+    place(i)
   }
 
   const view: ExplodedView = {
@@ -140,11 +179,35 @@ export function createExplodedView(root: Object3D, options: ExplodeViewOptions =
       amount = Math.min(1, Math.max(0, value))
       apply()
     },
+    partOf(node) {
+      for (let n: Object3D | null = node; n; n = n.parent) if (parts.includes(n)) return n
+      return null
+    },
+    size,
+    detach(part, to = root.parent ?? undefined) {
+      const i = parts.indexOf(part)
+      if (i < 0 || free.has(i) || !to) return false
+      to.attach(part)
+      free.add(i)
+      return true
+    },
+    attach,
+    isDetached(part) {
+      const i = parts.indexOf(part)
+      return i >= 0 && free.has(i)
+    },
+    homeOf(part, out) {
+      const i = parts.indexOf(part)
+      homes[i]!.updateWorldMatrix(true, false)
+      return homes[i]!.localToWorld(out.copy(rest[i]!).addScaledVector(travel[i]!, amount))
+    },
     reset() {
+      for (const p of [...free].map((i) => parts[i]!)) attach(p)
+      parts.forEach((p, i) => (p.quaternion.copy(restQuat[i]!), p.scale.copy(restScale[i]!)))
       view.amount = 0
     },
     dispose() {
-      view.amount = 0
+      view.reset()
     },
   }
   return view
