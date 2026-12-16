@@ -54,12 +54,18 @@ const DEFAULT_MODEL =
  * Webcam hand tracking via MediaPipe HandLandmarker. The WASM runtime loads lazily
  * on start(), so importing holokit stays cheap and SSR-safe.
  */
+type VideoWithFrameCallback = HTMLVideoElement & {
+  requestVideoFrameCallback?: (cb: () => void) => number
+  cancelVideoFrameCallback?: (handle: number) => void
+}
+
 export class CameraSource implements InputSource {
   private emitter = new Emitter<Frame>()
   private video: HTMLVideoElement
   private stream: MediaStream | null = null
   private landmarker: { detectForVideo(v: HTMLVideoElement, t: number): unknown; close(): void } | null = null
   private raf = 0
+  private vfc = 0
   private running = false
   private lastVideoTime = -1
 
@@ -96,6 +102,8 @@ export class CameraSource implements InputSource {
   stop(): void {
     this.running = false
     cancelAnimationFrame(this.raf)
+    if (this.vfc) (this.video as VideoWithFrameCallback).cancelVideoFrameCallback?.(this.vfc)
+    this.vfc = 0
     this.stream?.getTracks().forEach((t) => t.stop())
     this.stream = null
     this.landmarker?.close()
@@ -106,13 +114,37 @@ export class CameraSource implements InputSource {
     return this.emitter.on('frame', cb)
   }
 
+  /**
+   * Run detection once per *new camera frame*. `requestVideoFrameCallback` fires exactly once per
+   * delivered frame; where it is missing, fall back to every animation frame, skipping repeats of
+   * the same frame. (Some browsers advance `currentTime` smoothly for a live stream, so a repeat is
+   * not always detectable: that fallback can see the same frame twice, and runs at display rate.)
+   */
   private loop = () => {
     if (!this.running) return
-    this.raf = requestAnimationFrame(this.loop)
-    const v = this.video
-    if (!this.landmarker || v.readyState < 2 || v.currentTime === this.lastVideoTime) return
-    this.lastVideoTime = v.currentTime
+    const v = this.video as VideoWithFrameCallback
+    if (v.requestVideoFrameCallback) {
+      const onFrame = () => {
+        if (!this.running) return
+        this.vfc = v.requestVideoFrameCallback!(onFrame)
+        this.detect()
+      }
+      this.vfc = v.requestVideoFrameCallback(onFrame)
+      return
+    }
+    const tick = () => {
+      if (!this.running) return
+      this.raf = requestAnimationFrame(tick)
+      if (this.video.readyState < 2 || this.video.currentTime === this.lastVideoTime) return
+      this.lastVideoTime = this.video.currentTime
+      this.detect()
+    }
+    tick()
+  }
 
+  private detect(): void {
+    const v = this.video
+    if (!this.landmarker || v.readyState < 2) return
     const now = performance.now()
     const result = this.landmarker.detectForVideo(v, now) as {
       landmarks: { x: number; y: number; z: number }[][]

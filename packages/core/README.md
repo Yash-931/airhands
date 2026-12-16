@@ -436,6 +436,7 @@ Holokit.start({
   smoothing: { minCutoff: 1.2, beta: 12 }, // One Euro filter, or false
   builtins: true,                         // pinch/fist/open/point
   presets: true,                          // grab/rotate/scale, or false, or per-preset options
+  stabilizeHandedness: true,              // keep each hand's Left/Right label steady (see below), or false
   plugins: [],
   lostGraceMs: 150,                       // keep gestures alive through tracking dropouts
 })
@@ -446,6 +447,10 @@ Handedness is the user's physical hand (`'Left'` / `'Right'`). Coordinates are m
 ## Self-hosting the model
 
 By default the WASM runtime loads from jsDelivr and the model from Google's storage. To serve them yourself, copy `node_modules/@mediapipe/tasks-vision/wasm` and the [hand_landmarker.task](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) model to your host and pass `camera: { wasmPath, modelPath }`.
+
+## Steady hand labels
+
+Hand trackers sometimes call one hand "Left" for a frame and "Right" the next, or name both hands the same. Everything is keyed by hand, so a flip would end a held gesture and restart the smoothing. By default the kit keeps each hand's label steady by continuity: a hand near where a labelled hand just was keeps its label, two hands with one name are told apart by side, and only a detector that keeps disagreeing for ~12 frames wins. A hand that appears somewhere new, or after a 300 ms gap, takes the detector's label. A third hand is ignored. Turn it off with `stabilizeHandedness: false`, or tune it (`{ maxJump, maxGapMs, trustAfter }`).
 
 ## Known limits
 

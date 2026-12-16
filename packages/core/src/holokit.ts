@@ -14,6 +14,7 @@ import { rotatePlugin, type RotateOptions } from './interactions/rotate'
 import { scalePlugin, type ScaleOptions } from './interactions/scale'
 import type { ExplodeEvent, GrabEvent, InteractionEvent, MotionEvent, RotateEvent, ScaleEvent, SwipeDirection, SwipeEvent } from './interactions/types'
 import { CameraSource, type CameraSourceOptions } from './input/camera'
+import { HandednessStabilizer, type StabilizeOptions } from './input/stabilize'
 import type { Plugin } from './plugin'
 import type { Frame, Handedness, InputSource } from './types'
 import { createViewMapper, type ViewMapper, type ViewOptions } from './view'
@@ -40,6 +41,11 @@ export interface HolokitOptions {
   /** Shortcut for `camera: { video }`. */
   video?: HTMLVideoElement
   camera?: CameraSourceOptions
+  /**
+   * Keep each hand's Left/Right label steady (the tracker sometimes flips it for a frame, or names both
+   * hands the same). `false` to use the labels as reported. Default on.
+   */
+  stabilizeHandedness?: boolean | StabilizeOptions
   /** One Euro filter settings, or `false` to disable smoothing. */
   smoothing?: OneEuroOptions | false
   /** Register pinch/fist/open/point. Default true. */
@@ -73,6 +79,7 @@ export class Holokit {
   private motions = new Map<string, { template: MotionTemplate; enter: number }>()
   private strokes: StrokeTracker | null = null
   private smoother: HandSmoother | null
+  private stabilizer: HandednessStabilizer | null
   private unsubscribe: (() => void) | null = null
   private latest: Frame = { timestamp: 0, hands: [] }
   private plugins = new Map<string, PluginEntry>()
@@ -87,6 +94,7 @@ export class Holokit {
   ) {
     this.engine = new GestureEngine({ builtins: options.builtins, lostGraceMs: options.lostGraceMs })
     this.smoother = options.smoothing === false ? null : new HandSmoother(options.smoothing)
+    this.stabilizer = options.stabilizeHandedness === false ? null : new HandednessStabilizer(typeof options.stabilizeHandedness === 'object' ? options.stabilizeHandedness : undefined)
     this.viewOptions = { ...options.view }
     this.mapper = createViewMapper(this.viewOptions)
     // Gesture events carry the hand in viewport space, like every other frame you receive.
@@ -308,6 +316,7 @@ export class Holokit {
     for (const entry of this.plugins.values()) entry.uninstall?.()
     this.plugins.clear()
     this.smoother?.reset()
+    this.stabilizer?.reset()
   }
 
   private trackMotion(frame: Frame): void {
@@ -322,7 +331,8 @@ export class Holokit {
     for (const key of tracker.keys()) if (!present.has(key)) tracker.lost(key)
   }
 
-  private handleFrame(raw: Frame): void {
+  private handleFrame(input: Frame): void {
+    const raw = this.stabilizer ? this.stabilizer.process(input) : input
     const image = this.smoother ? this.smoother.smooth(raw) : raw
     this.imageSize = image.size
     this.imageFrames.emit('frame', image)
