@@ -47,16 +47,18 @@ onFrame((dt) => {
 })
 
 /**
- * The thing an action should act on. A swipe goes to whatever its path crossed, wherever it started:
- * a pulled-out part wins over the whole reactor (it is the more specific target), and a sweep over
- * nothing spins the reactor. Other triggers (a pose, a motion) use what the hand is over.
+ * The things an action should act on. A swipe goes to EVERYTHING its path crossed, wherever it started:
+ * pulled-out parts win over the whole reactor (they are the more specific targets, so crossing both
+ * spins only the parts), and a sweep over nothing spins the reactor. Other triggers (a pose, a motion)
+ * use what the hand is over.
  */
-const targetOf = (e?: unknown): Object3D => {
+const targetsOf = (e?: unknown): Object3D[] => {
   if (e && (e as { type?: string }).type === 'swipe') {
-    const crossed = stage.pickAlong((e as SwipeEvent).path)
-    return (crossed.find((c) => c.object !== reactor) ?? crossed[0])?.object ?? reactor
+    const crossed = stage.pickAlong((e as SwipeEvent).path).map((c) => c.object)
+    const parts = crossed.filter((o) => o !== reactor)
+    return parts.length > 0 ? parts : [reactor]
   }
-  return stage.hovered ?? reactor
+  return [stage.hovered ?? reactor]
 }
 
 let hoverGoal = 0
@@ -75,29 +77,30 @@ const EVENT_ACTIONS: Record<string, { label: string; hint?: string; run: (kit: H
     label: 'Spin',
     hint: 'swipe: speed sets the spin',
     run: (_kit, e) => {
-      const target = targetOf(e)
-      const spin = spinOf(target)
       const swipe = e && (e as { type?: string }).type === 'swipe' ? (e as SwipeEvent) : null
-      if (!swipe) {
-        // A pose or motion has no speed: toggle a steady spin.
-        const on = spin.yaw !== 0 || spin.pitch !== 0
-        Object.assign(spin, on ? { yaw: 0, pitch: 0 } : { yaw: 1.6, pitch: 0, friction: 0 })
-        return
+      for (const target of targetsOf(e)) {
+        const spin = spinOf(target)
+        if (!swipe) {
+          // A pose or motion has no speed: toggle a steady spin.
+          const on = spin.yaw !== 0 || spin.pitch !== 0
+          Object.assign(spin, on ? { yaw: 0, pitch: 0 } : { yaw: 1.6, pitch: 0, friction: 0 })
+          continue
+        }
+        // A swipe flicks it: the faster the swipe, the faster it spins, then it coasts to a stop.
+        // Swipe the same way again to spin faster, the other way to slow it down.
+        const v = Math.min(swipe.speed * 1.6, 24)
+        spin.friction = 0.7
+        if (swipe.direction === 'left') spin.yaw -= v
+        else if (swipe.direction === 'right') spin.yaw += v
+        else if (swipe.direction === 'up') spin.pitch -= v
+        else spin.pitch += v
+        spin.yaw = Math.max(-30, Math.min(30, spin.yaw))
+        spin.pitch = Math.max(-30, Math.min(30, spin.pitch))
       }
-      // A swipe flicks it: the faster the swipe, the faster it spins, then it coasts to a stop.
-      // Swipe the same way again to spin faster, the other way to slow it down.
-      const v = Math.min(swipe.speed * 1.6, 24)
-      spin.friction = 0.7
-      if (swipe.direction === 'left') spin.yaw -= v
-      else if (swipe.direction === 'right') spin.yaw += v
-      else if (swipe.direction === 'up') spin.pitch -= v
-      else spin.pitch += v
-      spin.yaw = Math.max(-30, Math.min(30, spin.yaw))
-      spin.pitch = Math.max(-30, Math.min(30, spin.pitch))
     },
   },
   flash: { label: 'Flash', run: () => (flash = 1) },
-  flip: { label: 'Flip 180°', run: (_kit, e) => turn(targetOf(e), Math.PI, 0) },
+  flip: { label: 'Flip 180°', run: (_kit, e) => targetsOf(e).forEach((o) => turn(o, Math.PI, 0)) },
   reset: { label: 'Reset', run: () => reset() },
 }
 
