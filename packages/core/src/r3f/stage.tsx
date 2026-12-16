@@ -26,23 +26,28 @@ export interface StageProps extends Omit<StageOptions, 'camera'> {
  * Hit-testing for the <Interactive> objects inside it: a gesture acts on the object under the
  * hand and stays locked to it. Must be inside <Canvas> and <HolokitProvider>.
  */
-export function Stage({ children, pickRadius, hover, hoverIntervalMs, boundsAbove, translate, rotate, scale, roll, minScale, maxScale }: StageProps) {
+export function Stage({ children, pickRadius, hover, hoverIntervalMs, boundsAbove, translate, rotate, scale, roll, minScale, maxScale, depth, inertia }: StageProps) {
   const ctx = useContext(HolokitContext)
   if (!ctx) throw new Error('holokit/r3f: <Stage> must be inside <HolokitProvider>.')
   const camera = useThree((s) => s.camera)
   const [stage, setStage] = useState<StageApi | null>(null)
   const { kit } = ctx
+  const depthKey = typeof depth === 'object' ? JSON.stringify(depth) : depth // inline option objects must not rebuild the stage every render
+  const inertiaKey = typeof inertia === 'object' ? JSON.stringify(inertia) : inertia
   useSyncViewportAspect() // two-hand scale/roll and view mapping need the viewport's aspect ratio
 
   useEffect(() => {
     if (!kit) return
-    const s = createStage(kit, { camera, pickRadius, hover, hoverIntervalMs, boundsAbove, translate, rotate, scale, roll, minScale, maxScale })
+    // Throwing physics is advanced from the render loop (below), not by a second requestAnimationFrame.
+    const s = createStage(kit, { camera, pickRadius, hover, hoverIntervalMs, boundsAbove, translate, rotate, scale, roll, minScale, maxScale, depth, inertia, autoUpdate: false })
     setStage(s)
     return () => {
       s.dispose()
       setStage(null)
     }
-  }, [kit, camera, pickRadius, hover, hoverIntervalMs, boundsAbove, translate, rotate, scale, roll, minScale, maxScale])
+  }, [kit, camera, pickRadius, hover, hoverIntervalMs, boundsAbove, translate, rotate, scale, roll, minScale, maxScale, depthKey, inertiaKey])
+
+  useFrame((_, dt) => stage?.update(Math.min(dt, 0.1)))
 
   return <StageContext.Provider value={stage}>{children}</StageContext.Provider>
 }
@@ -87,14 +92,15 @@ export const Interactive = forwardRef<Group, InteractiveProps>(function Interact
   const callbacks = useRef({ onHoverChange, onSelect, onRelease })
   callbacks.current = { onHoverChange, onSelect, onRelease }
   const state = useRef({ hovered: false, held: 0, glow: 0 })
-  const { translate, rotate, scale, roll, minScale, maxScale, hit, explode, depth } = gestures
+  const { translate, rotate, scale, roll, minScale, maxScale, hit, explode, depth, inertia } = gestures
   const explodeKey = typeof explode === 'object' ? JSON.stringify(explode) : explode // inline option objects must not re-register every render
   const depthKey = typeof depth === 'object' ? JSON.stringify(depth) : depth
+  const inertiaKey = typeof inertia === 'object' ? JSON.stringify(inertia) : inertia
 
   useEffect(() => {
     const object = group.current
     if (!stage || !object) return
-    stage.add(object, { translate, rotate, scale, roll, minScale, maxScale, hit, explode, depth })
+    stage.add(object, { translate, rotate, scale, roll, minScale, maxScale, hit, explode, depth, inertia })
 
     const offs = [
       stage.on('hover', (e) => {
@@ -121,7 +127,7 @@ export const Interactive = forwardRef<Group, InteractiveProps>(function Interact
       state.current.hovered = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, translate, rotate, scale, roll, minScale, maxScale, hit, explodeKey, depthKey])
+  }, [stage, translate, rotate, scale, roll, minScale, maxScale, hit, explodeKey, depthKey, inertiaKey])
 
   useFrame(() => {
     if (!glowOn || !group.current) return

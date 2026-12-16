@@ -6,6 +6,7 @@ import { pinchPoint } from '../interactions/geometry'
 import type { Vec2 } from '../interactions/types'
 import { depthFactor, moveObject, moveToDepth, rollObject, rotateObject, scaleObject, type DepthOptions } from './transforms'
 import { depthOf } from './project'
+import { Momentum, resolveInertia, type InertiaOptions, type ResolvedInertia } from './momentum'
 
 /** Which gestures may act on an object. All default to true. */
 export interface StageObjectOptions {
@@ -33,6 +34,13 @@ export interface StageObjectOptions {
    * the defaults, or options (`gain`, `deadZone`, `minFactor`, `maxFactor`, `invert`). Default false.
    */
   depth?: boolean | DepthOptions
+  /**
+   * Throwing physics: let go while moving and the object keeps going, slowing down. `true` turns on every
+   * movement (slide, spin, twist, grow, push/pull) with its defaults; or choose and tune them
+   * (`{ translate: { friction: 2 }, rotate: true, depth: false }`). A part pulled out of an exploded model
+   * inherits it. Default false.
+   */
+  inertia?: boolean | InertiaOptions
 }
 
 export interface StageOptions extends StageObjectOptions {
@@ -48,6 +56,11 @@ export interface StageOptions extends StageObjectOptions {
   hoverIntervalMs?: number
   /** Objects with more triangles than this use `'bounds'` hit-testing when `hit` is `'auto'`. Default 100000. */
   boundsAbove?: number
+  /**
+   * Advance throwing physics on its own with `requestAnimationFrame` (only while something is coasting).
+   * Set false to drive it yourself with `stage.update(dt)` from your render loop. Default true.
+   */
+  autoUpdate?: boolean
 }
 
 export type StageInteraction = 'grab' | 'rotate' | 'scale' | 'explode'
@@ -61,6 +74,10 @@ export interface StageEvents {
   release: { type: 'release'; object: Object3D; interaction: StageInteraction }
   /** A part was pulled out of an exploded model; from now on it is an object of its own. */
   detach: { type: 'detach'; part: Object3D; object: Object3D }
+  /** An object was let go while moving and is now coasting (`inertia`). */
+  throw: { type: 'throw'; object: Object3D }
+  /** A thrown object came to rest. */
+  settle: { type: 'settle'; object: Object3D }
   /** A pulled-out part was dropped near its place and snapped back into the model. */
   attach: { type: 'attach'; part: Object3D; object: Object3D }
 }
@@ -80,6 +97,10 @@ export interface Stage {
   explodedView(object: Object3D): ExplodedView | null
   /** The object under a viewport point (x, y in 0..1, y down), or null. Uses the stage's hit-testing and `pickRadius`. */
   pickAt(point: Vec2): Object3D | null
+  /** Advance throwing physics by `dt` seconds. Only needed with `autoUpdate: false` (e.g. from `useFrame`). */
+  update(dt: number): void
+  /** Stop coasting immediately: for one object, or everything. Call it when you move objects yourself (e.g. a reset). */
+  stopMotion(object?: Object3D): void
   /**
    * The objects a path went through (e.g. a swipe's `path`), most-touched first, each with how many
    * of the path's points were over it. Use it to find what a gesture crossed, wherever it started.
@@ -90,7 +111,7 @@ export interface Stage {
   dispose(): void
 }
 
-type Resolved = Required<Omit<StageObjectOptions, 'hit' | 'explode' | 'depth'>> & { explode: false | ExplodeViewOptions; depth: false | DepthOptions }
+type Resolved = Required<Omit<StageObjectOptions, 'hit' | 'explode' | 'depth' | 'inertia'>> & { explode: false | ExplodeViewOptions; depth: false | DepthOptions; inertia: ResolvedInertia | false }
 
 interface Entry extends Resolved {
   hit: 'auto' | 'mesh' | 'bounds'
@@ -160,6 +181,7 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
     maxScale: options.maxScale ?? 10,
     explode: resolveExplode(options.explode),
     depth: resolveDepth(options.depth),
+    inertia: resolveInertia(options.inertia),
   }
 
   const objects = new Map<Object3D, Entry>()
@@ -296,6 +318,8 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
   let lastHoverAt = -Infinity
 
   const lock = (interaction: StageInteraction, object: Object3D) => {
+    momentum.stop(object) // grabbing something that is still coasting catches it
+    momentum.sample(object, kit.frame.timestamp)
     held.set(interaction, object)
     setHover(null)
     emit<'select'>({ type: 'select', object, interaction })
@@ -307,6 +331,14 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
     held.delete(interaction)
     lastHoverAt = -Infinity // re-evaluate hover right after letting go
     emit<'release'>({ type: 'release', object, interaction })
+    // Let go while moving: keep going (once nothing else is holding it).
+    if (interaction !== 'explode' && ![...held.values()].includes(object)) {
+      const inertia = objects.get(object)?.inertia
+      if (inertia && momentum.release(object, inertia)) {
+        emit<'throw'>({ type: 'throw', object })
+        ensureLoop()
+      } else momentum.stop(object)
+    }
   }
 
   function setHover(next: Object3D | null) {
@@ -401,7 +433,7 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
       const { translate, rotate, scale, roll, minScale, maxScale, hit, depth } = entry
       freed.set(part, { owner: h.object, view })
       stage.add(part, { translate, rotate, scale, roll, minScale, maxScale, hit, depth, explode: false })
-      Object.assign(objects.get(part)!, { centered: true, scaleRef: part.getWorldScale(new Vector3()).x > 0 ? part.scale.x : 1 })
+      Object.assign(objects.get(part)!, { inertia: entry.inertia, centered: true, scaleRef: part.getWorldScale(new Vector3()).x > 0 ? part.scale.x : 1 })
       resync(h.object, entry)
       part.updateWorldMatrix(true, true)
       emit<'detach'>({ type: 'detach', part, object: h.object })
@@ -413,9 +445,14 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
   function end(interaction: 'grab' | 'rotate' | 'scale') {
     const o = held.get(interaction)
     unlock(interaction)
-    const info = o && freed.get(o)
-    if (!o || !info || [...held.values()].includes(o)) return
-    // Dropped back near its place: snap into the model again.
+    if (!o || [...held.values()].includes(o) || momentum.isMoving(o)) return // a thrown part is checked when it settles
+    trySnap(o)
+  }
+
+  /** A pulled-out part that is back near its place (or over the model) snaps into the model again. */
+  function trySnap(o: Object3D) {
+    const info = freed.get(o)
+    if (!info) return
     const snap = objects.get(info.owner)?.explode
     const fraction = snap ? (snap.snap ?? 0.12) : 0
     if (fraction <= 0) return
@@ -439,6 +476,40 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
     objects.delete(o)
     resync(info.owner, objects.get(info.owner)!)
     emit<'attach'>({ type: 'attach', part: o, object: info.owner })
+  }
+
+  // ── throwing physics ───────────────────────────────────────────────────────
+  const tw = new Vector3()
+  const momentum = new Momentum(camera, {
+    move(o, offset) {
+      o.getWorldPosition(tw).add(offset)
+      o.parent?.updateWorldMatrix(true, false)
+      o.position.copy(o.parent ? o.parent.worldToLocal(tw) : tw)
+    },
+    turn: (o, axis, angle) => centeredIf(o, () => o.rotateOnWorldAxis(axis, angle)),
+    grow(o, factor) {
+      const e = objects.get(o)
+      const ref = e?.scaleRef ?? 1
+      const next = Math.min((e?.maxScale ?? 10) * ref, Math.max((e?.minScale ?? 0.1) * ref, o.scale.x * factor))
+      centeredIf(o, () => o.scale.multiplyScalar(next / Math.max(o.scale.x, 1e-9)))
+    },
+    settled(o) {
+      emit<'settle'>({ type: 'settle', object: o })
+      trySnap(o)
+    },
+  })
+  let raf = 0
+  let lastTick = 0
+  const canRaf = options.autoUpdate !== false && typeof requestAnimationFrame === 'function'
+  function ensureLoop() {
+    if (!canRaf || raf) return
+    lastTick = performance.now()
+    const loop = (now: number) => {
+      stage.update(Math.min(0.1, (now - lastTick) / 1000))
+      lastTick = now
+      raf = momentum.isAnyMoving() ? requestAnimationFrame(loop) : 0
+    }
+    raf = requestAnimationFrame(loop)
   }
 
   /** Rotate/scale parts about their own middle; whole objects are left to turn about their origin. */
@@ -500,6 +571,13 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
     return best
   }
 
+  offs.push(
+    // While something is held, note how it moves, so a release can throw it.
+    kit.onFrame((frame) => {
+      for (const o of new Set(held.values())) momentum.sample(o, frame.timestamp)
+    }),
+  )
+
   // ── hover ──────────────────────────────────────────────────────────────────
   if (hover) {
     offs.push(
@@ -517,7 +595,7 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
 
   const stage: Stage = {
     add(object, o = {}) {
-      const { hit = 'auto', explode, depth, ...rest } = stripUndefined(o)
+      const { hit = 'auto', explode, depth, inertia, ...rest } = stripUndefined(o)
       const { meshes, triangles } = collect(object)
       const mode = hit === 'auto' ? (triangles > boundsAbove ? 'bounds' : 'mesh') : hit
       objects.set(object, {
@@ -525,6 +603,7 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
         ...rest,
         explode: explode === undefined ? defaults.explode : resolveExplode(explode),
         depth: depth === undefined ? defaults.depth : resolveDepth(depth),
+        inertia: inertia === undefined ? defaults.inertia : resolveInertia(inertia),
         hit,
         mode,
         meshes,
@@ -552,11 +631,14 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
       const entry = objects.get(object)
       return entry ? viewFor(object, entry) : null
     },
+    update: (dt) => momentum.update(dt),
+    stopMotion: (object) => momentum.stop(object),
     remove(object) {
       returnParts(object)
       objects.delete(object)
       rebuild()
       for (const [i, held_] of [...held]) if (held_ === object) unlock(i)
+      momentum.stop(object)
       if (hovered === object) setHover(null)
       return stage
     },
@@ -573,6 +655,9 @@ export function createStage(kit: Holokit, options: StageOptions): Stage {
       for (const o of [...objects.keys()]) returnParts(o)
       offs.forEach((off) => off())
       for (const i of [...held.keys()]) unlock(i)
+      momentum.stop()
+      if (raf) cancelAnimationFrame(raf)
+      raf = 0
       setHover(null)
       objects.clear()
       rebuild()

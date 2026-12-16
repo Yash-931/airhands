@@ -34,6 +34,7 @@ function Reactor() {
 /** Reassemble every exploded object when you point (rendered inside <Stage>, where useStage works). */
 function ResetOnPoint({ groups }: { groups: React.RefObject<(Group | null)[]> }) {
   const stage = useStage()
+  useGesture('point:start', () => stage?.stopMotion())
   useGesture('point:start', () => groups.current.forEach((g) => g && stage?.explodedView(g)?.reset()))
   return null
 }
@@ -101,7 +102,7 @@ function Scene({ video, ar, models, trash, onTrash, onRemove }: SceneProps) {
       <color attach="background" args={['#02050a']} />
       <ambientLight intensity={0.6} />
       <directionalLight position={[3, 4, 5]} intensity={2.2} />
-      <Stage minScale={0.4} maxScale={3}>
+      <Stage minScale={0.4} maxScale={3} depth inertia>
         <ResetOnPoint groups={groups} />
         {/* Two fists pulled apart take it apart: `explode` on the object's gestures. */}
         <Interactive ref={(g) => void (groups.current[SHAPES.length] = g)} position={[0, 1.55, 0]} glow gestures={{ explode: true }}>
@@ -201,7 +202,7 @@ function App() {
           <b>two fists</b> pulled apart over the reactor explode it
         </div>
         <div className="panel">
-          <b>pinch</b> drag move · <b>fist</b> drag rotate · <b>two-hand pinch</b> scale/roll · <b>point</b> reset
+          <b>pinch</b> drag move (toward the camera = closer; let go fast to throw) · <b>fist</b> drag rotate · <b>two-hand pinch</b> scale/roll · <b>point</b> reset
           <br />
           <a href="/">plain three.js version →</a>
         </div>

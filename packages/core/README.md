@@ -155,6 +155,31 @@ Hand toward the camera brings the object closer (it grows), hand back sends it a
 
 Limits: apparent hand size also changes when you tilt or turn your hand, so a very twisting drag can nudge depth (the dead zone absorbs most of it). It is relative to the grab start, not an absolute distance.
 
+### Throwing physics (inertia)
+
+Let go of a fast drag and the object keeps going, slowing down, like a real thing would. Every movement can be switched on and tuned on its own:
+
+```ts
+createStage(kit, { camera, inertia: true })                     // slide, spin, twist, grow and push/pull, all with defaults
+stage.add(mesh, { inertia: {
+  translate: { friction: 2 },                                   // slides further (friction: speed *= exp(-friction * s))
+  rotate:    { friction: 4, maxSpeed: 12 },                     // spins for less time, capped at 12 rad/s
+  depth: false,                                                 // no throwing along the view axis
+} })
+control(kit, mesh, { camera, inertia: true })                   // single object
+<Stage inertia> / <Interactive gestures={{ inertia: { rotate: false } }}>   // R3F
+```
+
+| Movement | Comes from | Defaults (`friction` / `maxSpeed` / `minSpeed`) |
+| --- | --- | --- |
+| `translate` | pinch-drag across the screen | 3 / 12 units/s / 0.2 |
+| `rotate` | fist-drag (spin about the camera's up/right axes) | 2.5 / 25 rad/s / 0.4 |
+| `roll` | two-hand twist | 3 / 20 rad/s / 0.4 |
+| `scale` | two-hand spread | 4 / 3 (log scale per s) / 0.1 |
+| `depth` | push/pull toward or away from the camera | 3 / 10 units/s / 0.2 |
+
+The throw speed is how the object moved over the last `sampleMs` (default 120) before you let go, so a hand that pauses first doesn't throw. Catching a coasting object with a new grab stops it. Pulled-out parts of an exploded model inherit the options, and a thrown part that settles on its model snaps in. Events: `throw` and `settle`. Physics advances by `requestAnimationFrame` while something is coasting; with `autoUpdate: false` call `stage.update(dt)` from your loop (`<Stage>` already does, via `useFrame`). `stage.stopMotion(object?)` halts it; call it when you reset positions yourself. Off by default. The explode amount has no inertia.
+
 ### Coordinates
 
 Hand coordinates map onto the **entire viewport**. Pass `presets: { scale: { aspect: () => camera.aspect } }` so two-hand roll/scale are geometrically correct. `control` assumes an unrotated parent chain.

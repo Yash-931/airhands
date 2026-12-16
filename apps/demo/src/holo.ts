@@ -136,7 +136,7 @@ async function begin(source?: InputSource) {
   $('start').hidden = true
 
   // Gestures act on the object under the hand, and stay locked to it until released.
-  const stage = createStage(kit, { camera, minScale: 0.4, maxScale: 3, depth: true })
+  const stage = createStage(kit, { camera, minScale: 0.4, maxScale: 3, depth: true, inertia: true })
   for (const item of items) stage.add(item.object, { explode: item.name === 'reactor' }) // two fists pulled apart take it apart
   handOverlay(kit, scene, { camera, depth: 3 })
 
@@ -152,6 +152,7 @@ async function begin(source?: InputSource) {
   stage.on('release', refresh)
 
   kit.on('point:start', () => {
+    stage.stopMotion() // nothing keeps coasting through a reset
     for (const item of items) {
       stage.explodedView(item.object)?.reset()
       item.object.position.set(item.homeX, item.homeY, 0)

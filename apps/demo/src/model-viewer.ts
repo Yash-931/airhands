@@ -52,7 +52,7 @@ const kit = await startKit(camera, (source) => {
   }, 33)
 })
 
-const stage = createStage(kit, { camera, minScale: 0.2, maxScale: 6, boundsAbove: 60_000, depth: true })
+const stage = createStage(kit, { camera, minScale: 0.2, maxScale: 6, boundsAbove: 60_000, depth: true, inertia: true })
 handOverlay(kit, scene, { camera, depth: 3 })
 stage.on('hover', (e) => (goal = e.object === current?.object ? 0.4 : 0))
 stage.on('select', () => (goal = 1))
@@ -135,6 +135,7 @@ onFrame(() => {
 })
 
 kit.on('point:start', () => {
+  stage.stopMotion()
   if (!current) return
   stage.explodedView(current.object)?.reset()
   current.object.position.set(0, 0, 0)

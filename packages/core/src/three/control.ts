@@ -2,6 +2,7 @@ import { Vector3, type Camera, type Object3D } from 'three'
 import type { Holokit } from '../holokit'
 import { depthFactor, moveObject, moveToDepth, rollObject, rotateObject, scaleObject, type DepthOptions } from './transforms'
 import { depthOf } from './project'
+import { Momentum, resolveInertia, type InertiaOptions } from './momentum'
 
 export interface ControlOptions {
   /** The camera the scene is rendered with. Hand coordinates map onto its full viewport. */
@@ -19,9 +20,17 @@ export interface ControlOptions {
   maxScale?: number
   /** Push/pull: hand toward the camera while pinch-dragging brings the object closer (see `DepthOptions`). Default false. */
   depth?: boolean | DepthOptions
+  /** Throwing physics: let go while moving and the object keeps going, slowing down (see `InertiaOptions`). Default false. */
+  inertia?: boolean | InertiaOptions
+  /** Advance the throwing physics by itself with `requestAnimationFrame`. Set false to call `update(dt)` yourself. Default true. */
+  autoUpdate?: boolean
 }
 
 export interface Control {
+  /** Advance throwing physics by `dt` seconds (only needed with `autoUpdate: false`). */
+  update(dt: number): void
+  /** Stop any coasting right now. */
+  stopMotion(): void
   /** Stop controlling the object. */
   dispose(): void
 }
@@ -40,6 +49,48 @@ export function control(kit: Holokit, object: Object3D, options: ControlOptions)
   let startDepth = 1
   const offs: (() => void)[] = []
   const baseScale = new Vector3()
+
+  // Throwing physics: note how the object moves while any gesture holds it, keep it going after release.
+  const inertia = resolveInertia(options.inertia)
+  let holding = 0
+  let raf = 0
+  let lastTick = 0
+  const world = new Vector3()
+  const momentum = new Momentum(camera, {
+    move(o, offset) {
+      o.getWorldPosition(world).add(offset)
+      o.parent?.updateWorldMatrix(true, false)
+      o.position.copy(o.parent ? o.parent.worldToLocal(world) : world)
+    },
+    turn: (o, axis, angle) => o.rotateOnWorldAxis(axis, angle),
+    grow: (o, factor) => scaleObject(o, o.scale.clone(), factor, minScale, maxScale),
+    settled: () => {},
+  })
+  const canRaf = options.autoUpdate !== false && typeof requestAnimationFrame === 'function'
+  const loop = (now: number) => {
+    momentum.update(Math.min(0.1, (now - lastTick) / 1000))
+    lastTick = now
+    raf = momentum.isAnyMoving() ? requestAnimationFrame(loop) : 0
+  }
+  if (inertia) {
+    const begin = () => {
+      momentum.stop(object) // grabbing it again catches it
+      holding++
+      momentum.sample(object, kit.frame.timestamp)
+    }
+    const finish = () => {
+      holding = Math.max(0, holding - 1)
+      if (holding > 0) return
+      if (momentum.release(object, inertia) && canRaf && !raf) {
+        lastTick = performance.now()
+        raf = requestAnimationFrame(loop)
+      }
+    }
+    for (const name of ['grab', 'rotate', 'scale'] as const) {
+      offs.push(kit.on(`${name}:start`, begin), kit.on(`${name}:end`, finish))
+    }
+    offs.push(kit.onFrame((frame) => holding > 0 && momentum.sample(object, frame.timestamp)))
+  }
 
   if (translate) {
     offs.push(
@@ -66,5 +117,14 @@ export function control(kit: Holokit, object: Object3D, options: ControlOptions)
     )
   }
 
-  return { dispose: () => offs.forEach((off) => off()) }
+  return {
+    update: (dt) => momentum.update(dt),
+    stopMotion: () => momentum.stop(),
+    dispose() {
+      offs.forEach((off) => off())
+      momentum.stop()
+      if (raf) cancelAnimationFrame(raf)
+      raf = 0
+    },
+  }
 }

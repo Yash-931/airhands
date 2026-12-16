@@ -10,6 +10,7 @@ export {
   type StageInteraction,
 } from './stage'
 export { screenToWorld, depthOf } from './project'
+export { type InertiaOptions, type MomentumOptions } from './momentum'
 export { depthFactor, moveToDepth, type DepthOptions } from './transforms'
 export { videoBackground, type VideoBackground, type VideoBackgroundOptions } from './video-background'
 export { loadModel, type LoadModelOptions, type LoadedModel, type ModelSource } from './model'

@@ -1,7 +1,7 @@
 import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Scene, SphereGeometry, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { Holokit, palmCenter, pinchPoint, type Vec2 } from '../src'
-import { createStage, type StageEvents } from '../src/three'
+import { control, createStage, type StageEvents } from '../src/three'
 import type { ExplodedView } from '../src/three'
 import { MockSource, makeFrame, makeHand, type Pose } from '../src/testing'
 
@@ -881,6 +881,236 @@ describe('stage: push and pull (depth)', () => {
     expect(parts[0]!.parent).toBe(scene)
     expect(parts[0]!.position.z).toBeGreaterThan(1)
     expect(root.position.z).toBe(0)
+  })
+})
+
+describe('stage: throwing physics (inertia)', () => {
+  const letGo = (push: (...h: ReturnType<typeof makeHand>[]) => void) => push(makeHand('open', { handedness: 'Right' }))
+  const run = (stage: { update(dt: number): void }, seconds: number) => {
+    for (let i = 0; i < seconds * 60; i++) stage.update(1 / 60)
+  }
+  /** Pinch the cube and drag it right at `speed` (image widths per 40ms frame), then let go. */
+  async function flick(inertia: Parameters<typeof createStage>[1]['inertia'], speed = 0.04, still = 0) {
+    const { stage, push } = await setup({ inertia, autoUpdate: false })
+    const cube = box(0, 0)
+    stage.add(cube)
+    const events: string[] = []
+    stage.on('throw', () => events.push('throw'))
+    stage.on('settle', () => events.push('settle'))
+    push(pinchAt(img(0, 0)))
+    let p = img(0, 0)
+    for (let i = 0; i < 5; i++) push(pinchAt((p = { x: p.x + speed, y: p.y })))
+    for (let i = 0; i < still; i++) push(pinchAt(p))
+    const atRelease = { x: cube.position.x }
+    letGo(push)
+    return { stage, cube, push, events, atRelease, p }
+  }
+
+  it('keeps sliding after a fast pinch-drag is released, slows down and settles', async () => {
+    const { stage, cube, events, atRelease } = await flick(true)
+    expect(events).toEqual(['throw'])
+    run(stage, 0.3)
+    const mid = cube.position.x
+    expect(mid).toBeGreaterThan(atRelease.x + 0.2)
+    run(stage, 3)
+    const end = cube.position.x
+    expect(end).toBeGreaterThan(mid)
+    run(stage, 1)
+    expect(cube.position.x).toBeCloseTo(end, 3) // came to rest
+    expect(events).toEqual(['throw', 'settle'])
+  })
+
+  it('does nothing by default, for a slow drag, or when the hand paused before letting go', async () => {
+    const off = await flick(undefined)
+    run(off.stage, 1)
+    expect(off.cube.position.x).toBeCloseTo(off.atRelease.x, 6)
+    expect(off.events).toEqual([])
+
+    const slow = await flick(true, 0.001)
+    run(slow.stage, 1)
+    expect(slow.events).toEqual([])
+
+    const paused = await flick(true, 0.04, 6) // 240ms still before release
+    run(paused.stage, 1)
+    expect(paused.events).toEqual([])
+  })
+
+  it('friction and max speed are configurable, and each movement can be turned off', async () => {
+    const sticky = await flick({ translate: { friction: 12 } })
+    run(sticky.stage, 2)
+    const slippery = await flick({ translate: { friction: 1 } })
+    run(slippery.stage, 2)
+    expect(slippery.cube.position.x - slippery.atRelease.x).toBeGreaterThan(2 * (sticky.cube.position.x - sticky.atRelease.x))
+
+    const capped = await flick({ translate: { maxSpeed: 1, friction: 1000 } })
+    run(capped.stage, 0.05)
+    expect(capped.cube.position.x - capped.atRelease.x).toBeLessThan(0.06)
+
+    const noSlide = await flick({ translate: false, rotate: true })
+    run(noSlide.stage, 1)
+    expect(noSlide.events).toEqual([])
+  })
+
+  it('a thrown object can be caught by grabbing it again', async () => {
+    const { stage, cube, push, p } = await flick(true)
+    run(stage, 0.1)
+    const x = cube.position.x
+    const where = img(x, 0)
+    push(pinchAt(where)) // pinch it mid-flight
+    run(stage, 1)
+    expect(cube.position.x).toBeCloseTo(x, 3)
+    expect(p.x).toBeGreaterThan(0)
+  })
+
+  it('keeps spinning after a fast fist-drag is released', async () => {
+    const { stage, push, wait } = await setup({ inertia: true, autoUpdate: false })
+    const cube = box(0, 0)
+    stage.add(cube)
+    const p = img(0, 0)
+    push(fistAt(p))
+    wait(100)
+    push(fistAt(p))
+    for (let i = 1; i <= 5; i++) push(fistAt({ x: p.x + 0.03 * i, y: p.y }))
+    const yaw = cube.rotation.y
+    letGo(push)
+    run(stage, 0.5)
+    expect(cube.rotation.y).toBeGreaterThan(yaw + 0.15)
+    run(stage, 4)
+    const done = cube.rotation.y
+    run(stage, 1)
+    expect(cube.rotation.y).toBeCloseTo(done, 3)
+  })
+
+  it('keeps going toward or away from the camera after a push/pull is released', async () => {
+    const { stage, push } = await setup({ inertia: true, depth: true, autoUpdate: false })
+    const cube = box(0, 0)
+    stage.add(cube)
+    const sized = (scale: number) => {
+      const p = img(0, 0)
+      const base = pinchPoint(makeHand('pinch', { scale }))
+      return makeHand('pinch', { scale, dx: p.x - base.x, dy: p.y - base.y })
+    }
+    push(sized(1))
+    for (let i = 0; i < 8; i++) push(sized(1 + i * 0.1)) // hand rushing toward the camera
+    const z = cube.position.z
+    expect(z).toBeGreaterThan(0)
+    letGo(push)
+    run(stage, 0.5)
+    expect(cube.position.z).toBeGreaterThan(z + 0.1)
+    run(stage, 5)
+    expect(cube.position.z).toBeLessThan(4.7) // never through the camera
+  })
+
+  it('a part pulled out of an exploded model can be thrown too', async () => {
+    const { stage, push } = await setup({ inertia: true, autoUpdate: false })
+    const scene = new Scene()
+    const root = new Object3D()
+    scene.add(root)
+    const parts = [box(0, 0), box(0.9, 0), box(-0.9, 0)]
+    parts.forEach((q) => root.add(q))
+    scene.updateMatrixWorld(true)
+    stage.add(root, { explode: { snap: 0 } })
+    stage.explodedView(root)!.amount = 0.5
+    scene.updateMatrixWorld(true)
+    const part = parts[1]!
+    const x = part.position.x
+    push(pinchAt(img(x, 0)))
+    let p = img(x, 0)
+    for (let i = 0; i < 5; i++) push(pinchAt((p = { x: p.x, y: p.y + 0.04 })))
+    letGo(push)
+    expect(part.parent).toBe(scene)
+    const y = part.position.y
+    run(stage, 0.5)
+    expect(part.position.y).toBeLessThan(y - 0.3) // image y grows downward, world y shrinks
+    expect(parts[0]!.position.y).toBeLessThan(0.5) // the rest of the model did not go with it
+    expect(root.position.y).toBe(0)
+  })
+
+  it('stopMotion halts it, and removing or disposing leaves nothing running', async () => {
+    const a = await flick(true)
+    a.stage.stopMotion(a.cube)
+    const x = a.cube.position.x
+    run(a.stage, 1)
+    expect(a.cube.position.x).toBeCloseTo(x, 6)
+
+    const b = await flick(true)
+    b.stage.remove(b.cube)
+    const bx = b.cube.position.x
+    run(b.stage, 1)
+    expect(b.cube.position.x).toBeCloseTo(bx, 6)
+  })
+
+  it('a thrown pulled-out part snaps into the model when it settles on it', async () => {
+    const { stage, push } = await setup({ inertia: { translate: { friction: 6 } }, autoUpdate: false })
+    const scene = new Scene()
+    const root = new Object3D()
+    scene.add(root)
+    const parts = [box(0, 0), box(0.9, 0), box(-0.9, 0)]
+    parts.forEach((q) => root.add(q))
+    scene.updateMatrixWorld(true)
+    stage.add(root, { explode: { parts: () => [parts[1]!, parts[2]!] } })
+    stage.explodedView(root)!.amount = 0.5
+    scene.updateMatrixWorld(true)
+    const part = parts[1]!
+    const attached: string[] = []
+    stage.on('attach', () => attached.push('attach'))
+    // Pull it out and park it above the model (holding still before letting go, so no throw).
+    const x = part.position.x
+    push(pinchAt(img(x, 0)))
+    push(pinchAt(img(0.2, 1.4)))
+    for (let i = 0; i < 6; i++) push(pinchAt(img(0.2, 1.4)))
+    letGo(push)
+    run(stage, 1)
+    expect(part.parent).toBe(scene)
+    expect(attached).toEqual([])
+
+    // Flick it down onto the model: it coasts, settles on the hub and snaps in.
+    push(pinchAt(img(0.2, 1.4)))
+    for (let i = 1; i <= 4; i++) push(pinchAt({ x: img(0.2, 1.4).x, y: img(0.2, 1.4).y + 0.04 * i }))
+    letGo(push)
+    expect(part.parent).toBe(scene) // still in flight
+    run(stage, 3)
+    expect(attached).toEqual(['attach'])
+    expect(part.parent).toBe(root)
+  })
+})
+
+describe('control: throwing physics', () => {
+  it('a single controlled object keeps going after a fast drag, and stops when told to', async () => {
+    const source = new MockSource()
+    const kit = await Holokit.start({ source, smoothing: false, presets: { rotate: { gain: 1 } } })
+    const cube = box(0, 0)
+    const c = control(kit, cube, { camera, inertia: true, autoUpdate: false })
+    let t = 0
+    const push = (...h: ReturnType<typeof makeHand>[]) => source.push(makeFrame((t += 40), ...h))
+    let p = img(0, 0)
+    push(pinchAt(p))
+    for (let i = 0; i < 5; i++) push(pinchAt((p = { x: p.x + 0.04, y: p.y })))
+    push(makeHand('open'))
+    const x = cube.position.x
+    for (let i = 0; i < 30; i++) c.update(1 / 60)
+    expect(cube.position.x).toBeGreaterThan(x + 0.3)
+    c.stopMotion()
+    const stopped = cube.position.x
+    for (let i = 0; i < 30; i++) c.update(1 / 60)
+    expect(cube.position.x).toBe(stopped)
+    c.dispose()
+  })
+
+  it('does nothing without the option', async () => {
+    const source = new MockSource()
+    const kit = await Holokit.start({ source, smoothing: false })
+    const cube = box(0, 0)
+    const c = control(kit, cube, { camera })
+    let t = 0
+    const push = (...h: ReturnType<typeof makeHand>[]) => source.push(makeFrame((t += 40), ...h))
+    let p = img(0, 0)
+    push(pinchAt(p))
+    for (let i = 0; i < 5; i++) push(pinchAt((p = { x: p.x + 0.04, y: p.y })))
+    push(makeHand('open'))
+    const x = cube.position.x
+    for (let i = 0; i < 30; i++) c.update(1 / 60)
+    expect(cube.position.x).toBe(x)
   })
 })
 

@@ -124,7 +124,7 @@ const kit = await startKit(camera, (source) => {
   }, 33)
 })
 
-const stage = createStage(kit, { camera, minScale: 0.4, maxScale: 3, depth: true })
+const stage = createStage(kit, { camera, minScale: 0.4, maxScale: 3, depth: true, inertia: true })
 stage.add(reactor, { explode: true })
 handOverlay(kit, scene, { camera, depth: 3 })
 stage.on('hover', (e) => (hoverGoal = e.object ? 0.4 : 0))
@@ -133,6 +133,7 @@ stage.on('select', () => (hoverGoal = 1))
 stage.on('release', () => (hoverGoal = 0))
 
 function reset() {
+  stage.stopMotion()
   stage.explodedView(reactor)?.reset()
   reactor.position.set(0, 0, 0)
   reactor.rotation.set(0, 0, 0)
