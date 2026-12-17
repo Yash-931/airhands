@@ -3,6 +3,10 @@ import { adaptivePixelRatio } from 'airhands/three'
 import { MockSource } from 'airhands/testing'
 import { AmbientLight, Color, DirectionalLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
 
+import { installHudToggle } from './hud-toggle'
+
+installHudToggle()
+
 // ?clean hides the side panels (for screenshots and recordings).
 if (new URLSearchParams(location.search).has('clean')) document.body.classList.add('clean')
 

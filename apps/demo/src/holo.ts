@@ -21,6 +21,10 @@ import {
   type Object3D,
 } from 'three'
 
+import { installHudToggle } from './hud-toggle'
+
+installHudToggle()
+
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const canvas = $<HTMLCanvasElement>('gl')
 const cam = $<HTMLVideoElement>('cam')

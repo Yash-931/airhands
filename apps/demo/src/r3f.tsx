@@ -3,6 +3,9 @@ import { StrictMode, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BoxGeometry, CylinderGeometry, IcosahedronGeometry, SphereGeometry, TorusGeometry, TorusKnotGeometry, type BufferGeometry, type Group } from 'three'
 import { AdaptiveQuality, HandOverlay, Hologram, AirHandsProvider, Interactive, Model, Stage, VideoBackground, useGesture, useAirHandsStatus, useStage } from 'airhands/r3f'
+import { installHudToggle } from './hud-toggle'
+
+installHudToggle() // the panel is rendered by React; the handle appears when it does
 
 /** A twelve-part assembly for the exploded view: each part is its own group, so each moves as a whole. */
 const disc = (r: number, h: number) => new CylinderGeometry(r, r, h, 40).rotateX(Math.PI / 2)
