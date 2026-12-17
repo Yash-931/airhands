@@ -28,7 +28,13 @@ jobs:
       - run: pnpm smoke
       - name: Publish
         working-directory: packages/core
-        # Pre-releases go to the "next" tag (publishConfig); drop it for a stable release.
-        run: npm publish --provenance --access public
+        # A version with a hyphen (0.1.0-alpha.1) is a pre-release and goes to the "next" tag, so a plain
+        # `npm install airhands` never picks it up. The tag is passed explicitly: publishConfig.tag was not honoured by npm 11.
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG=latest
+          case "$VERSION" in *-*) TAG=next ;; esac
+          echo "Publishing $VERSION with tag $TAG"
+          npm publish --provenance --access public --tag "$TAG"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
