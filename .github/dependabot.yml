@@ -7,9 +7,13 @@ updates:
     groups:
       dev-tooling:
         dependency-type: development
+        update-types: [minor, patch]
     ignore:
       # Must stay in step with the WASM runtime URL in packages/core/src/input/camera.ts (a test checks it).
       - dependency-name: '@mediapipe/tasks-vision'
+      # Major bumps of the build/test tooling are done by hand (e.g. tsup 9 needs a newer Node than we support).
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:
