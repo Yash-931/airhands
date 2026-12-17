@@ -102,6 +102,14 @@ export interface Stage {
   /** Stop coasting immediately: for one object, or everything. Call it when you move objects yourself (e.g. a reset). */
   stopMotion(object?: Object3D): void
   /**
+   * Change per-object options while running, e.g. `stage.configure({ inertia: true })` from a checkbox.
+   * With `object`, only that object changes; without, the stage defaults change (objects added later get
+   * them) and so does every object already added (including parts pulled out of a model). Covers
+   * `translate`, `rotate`, `scale`, `roll`, `minScale`, `maxScale`, `depth` and `inertia`; hit-testing and
+   * exploded-view options are fixed when an object is added.
+   */
+  configure(options: Pick<StageObjectOptions, 'translate' | 'rotate' | 'scale' | 'roll' | 'minScale' | 'maxScale' | 'depth' | 'inertia'>, object?: Object3D): void
+  /**
    * The objects a path went through (e.g. a swipe's `path`), most-touched first, each with how many
    * of the path's points were over it. Use it to find what a gesture crossed, wherever it started.
    */
@@ -633,6 +641,24 @@ export function createStage(kit: AirHands, options: StageOptions): Stage {
     },
     update: (dt) => momentum.update(dt),
     stopMotion: (object) => momentum.stop(object),
+    configure(options, object) {
+      const patch = stripUndefined(options)
+      const apply = (target: Resolved) => {
+        const { depth, inertia, ...plain } = patch
+        Object.assign(target, plain)
+        if (depth !== undefined) target.depth = resolveDepth(depth)
+        if (inertia !== undefined) target.inertia = resolveInertia(inertia)
+      }
+      if (object) {
+        const entry = objects.get(object)
+        if (entry) apply(entry)
+      } else {
+        apply(defaults)
+        for (const entry of objects.values()) apply(entry)
+      }
+      // Turning throwing off stops anything still coasting.
+      if ('inertia' in patch && !patch.inertia) momentum.stop(object)
+    },
     remove(object) {
       returnParts(object)
       objects.delete(object)

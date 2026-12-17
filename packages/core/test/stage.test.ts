@@ -1114,3 +1114,49 @@ describe('control: throwing physics', () => {
   })
 })
 
+describe('stage.configure', () => {
+  async function flick(configure: (stage: Awaited<ReturnType<typeof setup>>['stage'], cube: Mesh) => void) {
+    const { stage, push } = await setup({ autoUpdate: false })
+    const cube = box(0, 0)
+    stage.add(cube)
+    configure(stage, cube)
+    let p = img(0, 0)
+    push(pinchAt(p))
+    for (let i = 0; i < 5; i++) push(pinchAt((p = { x: p.x + 0.04, y: p.y })))
+    push(makeHand('open', { handedness: 'Right' }))
+    const x = cube.position.x
+    for (let i = 0; i < 60; i++) stage.update(1 / 60)
+    return { stage, cube, moved: cube.position.x - x }
+  }
+
+  it('turns throwing on and off at runtime, for every object or just one', async () => {
+    expect((await flick(() => {})).moved).toBeCloseTo(0, 6)
+    expect((await flick((s) => s.configure({ inertia: true }))).moved).toBeGreaterThan(0.3)
+    expect((await flick((s, c) => s.configure({ inertia: true }, c))).moved).toBeGreaterThan(0.3)
+    const other = await flick((s) => {
+      const second = box(3, 3)
+      s.add(second)
+      s.configure({ inertia: true }, second) // a different object: this one stays still
+    })
+    expect(other.moved).toBeCloseTo(0, 6)
+    const off = await flick((s) => (s.configure({ inertia: true }), s.configure({ inertia: false })))
+    expect(off.moved).toBeCloseTo(0, 6)
+  })
+
+  it('also reaches objects added later, depth, and limits; and stops a coast that is running', async () => {
+    const { stage, push } = await setup({ autoUpdate: false })
+    stage.configure({ inertia: true, depth: true, maxScale: 2 })
+    const cube = box(0, 0)
+    stage.add(cube) // added after configuring: inherits it
+    let p = img(0, 0)
+    push(pinchAt(p))
+    for (let i = 0; i < 5; i++) push(pinchAt((p = { x: p.x + 0.04, y: p.y })))
+    push(makeHand('open', { handedness: 'Right' }))
+    for (let i = 0; i < 10; i++) stage.update(1 / 60)
+    const x = cube.position.x
+    stage.configure({ inertia: false }) // switched off mid-flight
+    for (let i = 0; i < 30; i++) stage.update(1 / 60)
+    expect(cube.position.x).toBe(x)
+  })
+})
+

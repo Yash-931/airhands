@@ -136,7 +136,7 @@ async function begin(source?: InputSource) {
   $('start').hidden = true
 
   // Gestures act on the object under the hand, and stay locked to it until released.
-  const stage = createStage(kit, { camera, minScale: 0.4, maxScale: 3, depth: true, inertia: true })
+  const stage = createStage(kit, { camera, minScale: 0.4, maxScale: 3, depth: true })
   for (const item of items) stage.add(item.object, { explode: item.name === 'reactor' }) // two fists pulled apart take it apart
   handOverlay(kit, scene, { camera, depth: 3 })
 
@@ -239,6 +239,10 @@ async function begin(source?: InputSource) {
   arBox.addEventListener('change', applyView)
   reach.addEventListener('input', applyView)
   applyView()
+
+  // Throwing physics is an SDK option that is off unless you ask for it; this box flips it at runtime.
+  const inertiaBox = $<HTMLInputElement>('inertia')
+  inertiaBox.addEventListener('change', () => stage.configure({ inertia: inertiaBox.checked }))
 
   // Preset toggles: the same API a developer would use to opt out of a behavior.
   document.querySelectorAll<HTMLInputElement>('input[data-preset]').forEach((box) => {

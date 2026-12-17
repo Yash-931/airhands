@@ -29,6 +29,7 @@
         <h2>2 · Map gestures to actions</h2>
         <div class="map" id="map"></div>
         <div id="warn"></div>
+        <label style="margin-top:8px"><input type="checkbox" id="inertia" /> throwing physics <span class="k">off by default</span></label>
       </div>
       <div class="panel">
         <h2>Active now</h2>
@@ -37,7 +38,7 @@
         <div id="log"></div>
       </div>
       <div class="panel help">
-        The reactor in the middle responds to whatever you map. Let go of a fast drag, spin or push and it keeps going (throwing physics), including pulled-out parts. While dragging with the Move gesture, bring your hand closer to the camera or pull it back to push the object in and out. Two fists apart explode it; pull a part out with the grab gesture.<br />
+        The reactor in the middle responds to whatever you map. With "throwing physics" ticked, letting go of a fast drag, spin or push keeps it going, including pulled-out parts. While dragging with the Move gesture, bring your hand closer to the camera or pull it back to push the object in and out. Two fists apart explode it; pull a part out with the grab gesture.<br />
         Swipes (<b>swipe:left</b>…) are built in; a recorded <b>motion</b> (a wave, a circle) appears as <b>motion:&lt;name&gt;</b>. Motions and swipes can trigger the "fires once" actions. Mapping is saved in this browser. Everything here is the SDK's public API: <b>presets.&lt;name&gt;.gesture</b>, <b>kit.use(plugin)</b> and <b>kit.on('&lt;gesture&gt;:start')</b>.
       </div>
     </div>

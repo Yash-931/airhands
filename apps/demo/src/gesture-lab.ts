@@ -124,13 +124,16 @@ const kit = await startKit(camera, (source) => {
   }, 33)
 })
 
-const stage = createStage(kit, { camera, minScale: 0.4, maxScale: 3, depth: true, inertia: true })
+const stage = createStage(kit, { camera, minScale: 0.4, maxScale: 3, depth: true })
 stage.add(reactor, { explode: true })
 handOverlay(kit, scene, { camera, depth: 3 })
 stage.on('hover', (e) => (hoverGoal = e.object ? 0.4 : 0))
 stage.on('attach', (e) => spins.delete(e.part)) // back inside the model: it moves with it again
 stage.on('select', () => (hoverGoal = 1))
 stage.on('release', () => (hoverGoal = 0))
+
+const inertiaBox = $<HTMLInputElement>('inertia')
+inertiaBox.addEventListener('change', () => stage.configure({ inertia: inertiaBox.checked }))
 
 function reset() {
   stage.stopMotion()

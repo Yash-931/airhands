@@ -63,13 +63,14 @@ interface TrashState {
 interface SceneProps {
   video: React.RefObject<HTMLVideoElement | null>
   ar: boolean
+  inertia: boolean
   models: DroppedModel[]
   trash: React.RefObject<HTMLDivElement | null>
   onTrash: (state: TrashState) => void
   onRemove: (id: number) => void
 }
 
-function Scene({ video, ar, models, trash, onTrash, onRemove }: SceneProps) {
+function Scene({ video, ar, inertia, models, trash, onTrash, onRemove }: SceneProps) {
   // Remove a dropped model: pinch it and let go over the bin.
   const holding = useRef(false)
   const over = useRef(false)
@@ -102,7 +103,7 @@ function Scene({ video, ar, models, trash, onTrash, onRemove }: SceneProps) {
       <color attach="background" args={['#02050a']} />
       <ambientLight intensity={0.6} />
       <directionalLight position={[3, 4, 5]} intensity={2.2} />
-      <Stage minScale={0.4} maxScale={3} depth inertia>
+      <Stage minScale={0.4} maxScale={3} depth inertia={inertia}>
         <ResetOnPoint groups={groups} />
         {/* Two fists pulled apart take it apart: `explode` on the object's gestures. */}
         <Interactive ref={(g) => void (groups.current[SHAPES.length] = g)} position={[0, 1.55, 0]} glow gestures={{ explode: true }}>
@@ -155,6 +156,7 @@ function App() {
   const video = useRef<HTMLVideoElement>(null)
   const [started, setStarted] = useState(false)
   const [ar, setAr] = useState(false)
+  const [inertia, setInertia] = useState(false) // throwing physics: an SDK option, off unless asked for
   const [models, setModels] = useState<DroppedModel[]>([])
   const nextId = useRef(0)
   const trash = useRef<HTMLDivElement>(null)
@@ -179,7 +181,7 @@ function App() {
     <AirHandsProvider video={video} enabled={started} camera={{ width: 1280, height: 720 }} view={{ fit: ar ? 'cover' : 'stretch' }}>
       <div className="canvas">
         <Canvas camera={{ position: [0, 0, 5], fov: 50 }} dpr={[1, 2]}>
-          <Scene video={video} ar={ar} models={models} trash={trash} onTrash={setTrashState} onRemove={(id) => setModels((ms) => ms.filter((m) => m.id !== id))} />
+          <Scene video={video} ar={ar} inertia={inertia} models={models} trash={trash} onTrash={setTrashState} onRemove={(id) => setModels((ms) => ms.filter((m) => m.id !== id))} />
         </Canvas>
       </div>
       <video ref={video} playsInline muted style={{ display: started ? 'block' : 'none', opacity: ar ? 0 : undefined }} />
@@ -194,6 +196,9 @@ function App() {
           <label style={{ cursor: 'pointer' }}>
             <input type="checkbox" checked={ar} onChange={(e) => setAr(e.target.checked)} /> AR background (camera as backdrop)
           </label>
+          <label style={{ cursor: 'pointer', display: 'block' }}>
+            <input type="checkbox" checked={inertia} onChange={(e) => setInertia(e.target.checked)} /> throwing physics (off by default)
+          </label>
         </div>
         <div className="panel">
           Drop a <b>.glb</b> file on the page to add it. Pinch it and release over the bin to remove it.
@@ -202,7 +207,7 @@ function App() {
           <b>two fists</b> pulled apart over the reactor explode it
         </div>
         <div className="panel">
-          <b>pinch</b> drag move (toward the camera = closer; let go fast to throw) · <b>fist</b> drag rotate · <b>two-hand pinch</b> scale/roll · <b>point</b> reset
+          <b>pinch</b> drag move (toward the camera = closer) · <b>fist</b> drag rotate · <b>two-hand pinch</b> scale/roll · <b>point</b> reset
           <br />
           <a href="/">plain three.js version →</a>
         </div>
