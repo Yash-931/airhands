@@ -38,3 +38,4 @@
 .label { position: fixed; pointer-events: none; transform: translate(-50%, -140%); padding: 2px 8px; border: 1px solid #12324a; border-radius: 6px; background: rgba(5, 12, 22, .8); color: var(--cyan); white-space: nowrap; }
 input[type=text], select { font: inherit; color: #cbd5e1; background: #05080d; border: 1px solid #1e293b; border-radius: 6px; padding: 4px 6px; min-width: 0; }
 .parts { max-height: 160px; overflow: auto; font-size: 11px; color: var(--dim); }
+.clean .hud, .clean .label { display: none; }

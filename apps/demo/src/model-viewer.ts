@@ -147,3 +147,10 @@ const inertiaBox = $<HTMLInputElement>('inertia')
 inertiaBox.addEventListener('change', () => stage.configure({ inertia: inertiaBox.checked }))
 
 $('sample').click()
+// ?explode=0.8 opens with the sample already taken apart (handy for screenshots and links).
+const openAmount = Number(new URLSearchParams(location.search).get('explode'))
+const opened = current as { object: Object3D } | null // set by the click above (TypeScript cannot see that)
+if (openAmount > 0 && opened) {
+  const view = stage.explodedView(opened.object)
+  if (view) view.amount = openAmount
+}

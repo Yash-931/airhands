@@ -23,6 +23,12 @@ pnpm demo          # example app at http://localhost:5173
 | `packages/core/test` | unit tests (Vitest); the three.js and React tests run without a GPU or camera |
 | `apps/demo` | example pages (gallery, solar system, model viewer, gesture lab, hardening report); Vite aliases `airhands` to the source, so edits show up live |
 
+## Screenshots and the hosted demo
+
+The images in `docs/media` are screenshots of the example pages with the synthetic hand. Every example page accepts `?mock` (start with the synthetic hand), `?clean` (hide the side panels) and, on the model viewer, `?explode=0.9`, so they can be captured without a camera, e.g. `http://localhost:5173/model-viewer.html?mock&clean&explode=0.9`. Keep images small (PNG under ~300 kB); put videos on GitHub Releases or a video host, not in the repo.
+
+The demo site is built and published to GitHub Pages by `.github/workflows/pages.yml` on every push to `main` that touches `apps/demo` or the library source. Locally, `DEMO_BASE=/airhands/ pnpm -C apps/demo build` reproduces the sub-path build.
+
 ## Ground rules
 
 - **Tests come with behaviour changes.** Hand input is simulated with `MockSource` and `makeHand` (see `test/`), so almost everything can be tested without a camera. Real-camera behaviour can't, so say in the PR what you tried by hand.

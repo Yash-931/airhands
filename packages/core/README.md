@@ -2,6 +2,12 @@
 
 Control 3D objects with your hands, in a few lines. Webcam hand tracking (MediaPipe) → stable gestures → ready-made interactions → your scene. Everything has a sensible default and everything can be overridden.
 
+<p align="center">
+  <a href="https://yash-931.github.io/airhands/gallery.html"><img src="https://raw.githubusercontent.com/Yash-931/airhands/main/docs/media/exploded-reactor.png" alt="A holographic reactor taken apart with hand gestures" width="640"></a>
+</p>
+
+**[Try it live →](https://yash-931.github.io/airhands/gallery.html)** (webcam, or a built-in synthetic hand)
+
 ```ts
 import { AirHands } from 'airhands'
 import { control, createHologram, handOverlay } from 'airhands/three'

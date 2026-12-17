@@ -209,7 +209,7 @@ function App() {
         <div className="panel">
           <b>pinch</b> drag move (toward the camera = closer) · <b>fist</b> drag rotate · <b>two-hand pinch</b> scale/roll · <b>point</b> reset
           <br />
-          <a href="/">plain three.js version →</a>
+          <a href="./">plain three.js version →</a>
         </div>
       </div>
       <div ref={trash} id="trash" hidden={!trashState.show} className={trashState.over ? 'over' : ''}>

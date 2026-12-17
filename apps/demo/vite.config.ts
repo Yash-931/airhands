@@ -5,6 +5,8 @@ const core = (p: string) => fileURLToPath(new URL(`../../packages/core/src/${p}`
 
 // Alias to source so edits to core show up instantly without rebuilding dist.
 export default defineConfig({
+  // The hosted demo lives under a sub-path (GitHub Pages); local runs use '/'.
+  base: process.env.DEMO_BASE ?? '/',
   build: {
     rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), diagnostics: fileURLToPath(new URL('./diagnostics.html', import.meta.url)), r3f: fileURLToPath(new URL('./r3f.html', import.meta.url)), gallery: fileURLToPath(new URL('./gallery.html', import.meta.url)), solar: fileURLToPath(new URL('./solar-system.html', import.meta.url)), viewer: fileURLToPath(new URL('./model-viewer.html', import.meta.url)), lab: fileURLToPath(new URL('./gesture-lab.html', import.meta.url)), hardening: fileURLToPath(new URL('./hardening.html', import.meta.url)) } },
   },
