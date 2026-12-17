@@ -19,6 +19,15 @@
     "natural-user-interface",
     "typescript"
   ],
+  "homepage": "https://github.com/Yash-931/airhands#readme",
+  "bugs": {
+    "url": "https://github.com/Yash-931/airhands/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Yash-931/airhands.git",
+    "directory": "packages/core"
+  },
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
