@@ -23,6 +23,8 @@ export interface CameraSourceOptions {
   modelPath?: string
   /** Minimum detection/tracking confidence. Default 0.5. */
   minConfidence?: number
+  /** Where MediaPipe runs. Default `'GPU'`, falling back to `'CPU'` if the GPU is unavailable. */
+  delegate?: 'GPU' | 'CPU'
 }
 
 /** Camera constraints for getUserMedia. A given `deviceId` wins over `facingMode` and is required (fails if unplugged). */
@@ -46,19 +48,23 @@ export async function listCameras(): Promise<CameraInfo[]> {
   return devices.filter((d) => d.kind === 'videoinput').map((d) => ({ deviceId: d.deviceId, label: d.label }))
 }
 
-const DEFAULT_WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm'
+/**
+ * The WASM runtime must be the same version as the `@mediapipe/tasks-vision` JavaScript package, so that
+ * dependency is pinned exactly in package.json (a test keeps the two in step).
+ */
+export const DEFAULT_WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm'
 const DEFAULT_MODEL =
   'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'
 
-/**
- * Webcam hand tracking via MediaPipe HandLandmarker. The WASM runtime loads lazily
- * on start(), so importing airhands stays cheap and SSR-safe.
- */
 type VideoWithFrameCallback = HTMLVideoElement & {
   requestVideoFrameCallback?: (cb: () => void) => number
   cancelVideoFrameCallback?: (handle: number) => void
 }
 
+/**
+ * Webcam hand tracking via MediaPipe HandLandmarker. The WASM runtime loads lazily
+ * on start(), so importing airhands stays cheap and SSR-safe.
+ */
 export class CameraSource implements InputSource {
   private emitter = new Emitter<Frame>()
   private video: HTMLVideoElement
@@ -78,13 +84,20 @@ export class CameraSource implements InputSource {
     const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision')
     const fileset = await FilesetResolver.forVisionTasks(this.options.wasmPath ?? DEFAULT_WASM)
     const conf = this.options.minConfidence ?? 0.5
-    this.landmarker = await HandLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: this.options.modelPath ?? DEFAULT_MODEL, delegate: 'GPU' },
-      runningMode: 'VIDEO',
-      numHands: this.options.numHands ?? 2,
-      minHandDetectionConfidence: conf,
-      minHandPresenceConfidence: conf,
-      minTrackingConfidence: conf,
+    const create = (delegate: 'GPU' | 'CPU') =>
+      HandLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: this.options.modelPath ?? DEFAULT_MODEL, delegate },
+        runningMode: 'VIDEO',
+        numHands: this.options.numHands ?? 2,
+        minHandDetectionConfidence: conf,
+        minHandPresenceConfidence: conf,
+        minTrackingConfidence: conf,
+      })
+    // GPU is much faster; where the browser cannot provide it (older Safari, blocked WebGL), fall back to the CPU.
+    this.landmarker = await create(this.options.delegate ?? 'GPU').catch((err: unknown) => {
+      if (this.options.delegate === 'CPU') throw err
+      console.warn('airhands: GPU hand tracking is unavailable, falling back to the CPU.', err)
+      return create('CPU')
     })
 
     if (!this.video.srcObject) {

@@ -1,0 +1,16 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      dev-tooling:
+        dependency-type: development
+    ignore:
+      # Must stay in step with the WASM runtime URL in packages/core/src/input/camera.ts (a test checks it).
+      - dependency-name: '@mediapipe/tasks-vision'
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

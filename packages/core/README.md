@@ -14,6 +14,10 @@ handOverlay(kit, scene, { camera })  // glowing hand skeleton
 
 That's the whole integration. Hand tracking runs fully in the browser; video never leaves the page. Using React Three Fiber? See [React Three Fiber](#react-three-fiber-airhandsr3f).
 
+> **Status: alpha (0.x).** The API can still change between minor releases, and the defaults were tuned on one webcam. See [Known limits](#known-limits) and the [changelog](CHANGELOG.md).
+
+**Contents:** [Install](#install) · [Quick start](#quick-start) · [Defaults](#defaults) · [Override anything](#override-anything) · [three.js](#threejs-adapter-airhandsthree) · [React Three Fiber](#react-three-fiber-airhandsr3f) · [Your own gestures](#your-own-gestures-record-by-example) · [Motion gestures](#motion-gestures-swipes-and-recorded-movements) · [Exploded view](#exploded-view-take-it-apart) · [Models](#your-own-3d-models-gltf--glb) · [Performance](#performance) · [Camera and view](#camera-video-background-and-reach) · [Testing](#testing-without-a-camera) · [Options](#options) · [Browser support](#browser-support) · [Privacy](#privacy-and-network-requests) · [Troubleshooting](#troubleshooting) · [Known limits](#known-limits)
+
 ## Install
 
 ```sh
@@ -22,7 +26,38 @@ npm install three        # only if you use airhands/three or airhands/r3f
 npm install react @react-three/fiber   # only if you use airhands/r3f
 ```
 
-Requires a browser with `getUserMedia` and WebGL, served over **HTTPS or `localhost`** (browsers block camera access otherwise). The MediaPipe WASM runtime and hand model (~10 MB) load from a CDN on first start; see [Self-hosting the model](#self-hosting-the-model).
+Requires a browser with `getUserMedia` and WebGL, served over **HTTPS or `localhost`** (browsers block camera access otherwise). The MediaPipe WASM runtime and hand model (~10 MB) load from a CDN on first start; see [Privacy](#privacy-and-network-requests) and [Self-hosting the model](#self-hosting-the-model). ESM and CommonJS builds and TypeScript types are included; the package is `sideEffects: false` and importing it does not touch the camera or the DOM (it is safe to import during server-side rendering; start tracking on the client).
+
+## Quick start
+
+**Plain three.js** (see the intro above): start the kit, call `control(kit, object, { camera })` for one object, or `createStage(kit, { camera })` + `stage.add(...)` when gestures should act on whichever object is under the hand.
+
+**React Three Fiber:**
+
+```tsx
+import { Canvas } from '@react-three/fiber'
+import { AirHandsProvider, Stage, Interactive, HandOverlay } from 'airhands/r3f'
+
+export function App() {
+  return (
+    <AirHandsProvider>
+      <Canvas>
+        <Stage>
+          <Interactive glow>
+            <mesh>
+              <torusKnotGeometry args={[0.7, 0.23, 128, 24]} />
+              <meshNormalMaterial />
+            </mesh>
+          </Interactive>
+          <HandOverlay />
+        </Stage>
+      </Canvas>
+    </AirHandsProvider>
+  )
+}
+```
+
+Pinch and drag to move, make a fist and drag to rotate, pinch with both hands to scale. The repository's example app (`pnpm demo`) has a gallery of larger examples: a solar system, a model viewer with exploded views, a gesture lab and a hardening report page.
 
 ## Defaults
 
@@ -430,7 +465,7 @@ source.push(makeFrame(0, makeHand('pinch')))     // poses: open | fist | pinch |
 ```ts
 AirHands.start({
   video,                                  // <video> to attach the webcam to (optional)
-  camera: { deviceId, facingMode, width, height, frameRate, mirror: true, numHands: 2, wasmPath, modelPath, minConfidence: 0.5 },
+  camera: { deviceId, facingMode, width, height, frameRate, mirror: true, numHands: 2, wasmPath, modelPath, minConfidence: 0.5, delegate: 'GPU' },
   view: { fit, aspect, zone },            // see "Camera, video background and reach" (default: image stretched over the viewport)
   source,                                 // custom InputSource (mock, recording...), replaces the camera
   smoothing: { minCutoff: 1.2, beta: 12 }, // One Euro filter, or false
@@ -448,6 +483,38 @@ Handedness is the user's physical hand (`'Left'` / `'Right'`). Coordinates are m
 
 By default the WASM runtime loads from jsDelivr and the model from Google's storage. To serve them yourself, copy `node_modules/@mediapipe/tasks-vision/wasm` and the [hand_landmarker.task](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) model to your host and pass `camera: { wasmPath, modelPath }`.
 
+## Browser support
+
+Needs `getUserMedia`, WebAssembly and WebGL, over HTTPS or `localhost`.
+
+| Browser | Status |
+| --- | --- |
+| Firefox (desktop) | Tested (macOS, built-in camera). |
+| Chrome / Edge (desktop) | Expected to work; not yet tested by the maintainers. |
+| Safari (macOS / iOS) | Not tested. MediaPipe's GPU path can be unavailable on some versions; airhands falls back to the CPU automatically (slower). |
+| Mobile browsers | Not tested. Works in principle with `camera: { facingMode: 'user' }`; frame rate and gesture thresholds will differ. |
+
+Hand detection runs once per camera frame (`requestVideoFrameCallback`, with a fallback where it is missing), so expect about 30 detections per second from a typical webcam. If you try a browser or device from this table, please report what you saw.
+
+## Privacy and network requests
+
+- **Your video never leaves the browser.** Frames are processed locally by MediaPipe (WebAssembly). airhands has no telemetry and sends nothing about you or your video anywhere.
+- **What is downloaded.** On the first `AirHands.start()` the browser fetches the MediaPipe **WASM runtime** from `cdn.jsdelivr.net` and the **hand model** from `storage.googleapis.com` (about 10 MB together). Those two requests reveal the visitor's IP address to those hosts, like any CDN request. To avoid them, [self-host both](#self-hosting-the-model).
+- **Camera permission** is requested by the browser when tracking starts. Start tracking from a user action (a button) so the prompt is expected, and stop the camera with `kit.stop()` when you are done.
+- **Stored data.** The library stores nothing. (The example app keeps recorded gestures in `localStorage` on the visitor's own machine.)
+
+## Troubleshooting
+
+- **The camera never starts / permission is denied.** Camera access requires HTTPS or `localhost`, and permission granted in the browser. Check the browser's site settings and that no other app holds the camera.
+- **Hands are not detected.** Face the camera in decent, even light with the hand fully in view; avoid a bright window behind you. `camera: { minConfidence: 0.4 }` makes detection more permissive. The example app's `/hardening.html` page measures dropouts for your setup.
+- **A gesture flickers or misfires.** Open `/diagnostics.html` in the example app to see each gesture's live confidence against its thresholds, then adjust with `kit.gesture(name, classify, { enter, exit, minHoldMs })`.
+- **Left and right hands get swapped, or a held gesture drops for a frame.** Keep `stabilizeHandedness` on (the default); see [Steady hand labels](#steady-hand-labels).
+- **Low frame rate.** Use `adaptivePixelRatio(renderer)` from `airhands/three`, lower the camera resolution (`camera: { width: 640, height: 480 }`), and see [Performance](#performance). Hand detection itself is capped by the camera's frame rate.
+- **`WASM`/model fails to load (offline, a corporate firewall, a strict Content-Security-Policy).** Self-host the files and pass `camera: { wasmPath, modelPath }`; a strict Content-Security-Policy must allow those origins (and WebAssembly, `'wasm-unsafe-eval'`); check the browser console for the blocked directive.
+- **Hands and objects do not line up.** Pass `view: { aspect: () => camera.aspect }` (and `fit: 'cover'` with a video backdrop); see [Camera, video background and reach](#camera-video-background-and-reach).
+- **Works in development, double camera prompt in React.** `<AirHandsProvider>` starts tracking once even under StrictMode; if you call `AirHands.start` yourself in an effect, stop it in the cleanup.
+- **Server-side rendering (Next.js, Remix).** The core can be imported on the server; call `AirHands.start` and render `airhands/r3f` components only on the client (a `'use client'` component, or a dynamic import with SSR disabled).
+
 ## Steady hand labels
 
 Hand trackers sometimes call one hand "Left" for a frame and "Right" the next, or name both hands the same. Everything is keyed by hand, so a flip would end a held gesture and restart the smoothing. By default the kit keeps each hand's label steady by continuity: a hand near where a labelled hand just was keeps its label, two hands with one name are told apart by side, and only a detector that keeps disagreeing for ~12 frames wins. A hand that appears somewhere new, or after a 300 ms gap, takes the detector's label. A third hand is ignored. Turn it off with `stabilizeHandedness: false`, or tune it (`{ maxJump, maxGapMs, trustAfter }`).
@@ -459,6 +526,10 @@ Hand trackers sometimes call one hand "Left" for a frame and "Right" the next, o
 - Gesture thresholds are tuned for a front webcam at arm's length at 4:3; use `camera: { minConfidence }` and `kit.gesture(...)` to adapt.
 - Hit-testing raycasts against meshes only (not lines or points), and uses the camera you pass in; it assumes the scene is rendered full-viewport.
 - Early software (0.x): the API may still change. Swipe, motion, push/pull and throw defaults were tuned on one webcam; expect to adjust them (every one is an option). Not yet: WebXR / headsets, finger-level motion gestures, and depth from anything but apparent hand size.
+
+## Contributing
+
+Issues and pull requests are welcome; see the repository's `CONTRIBUTING.md`. Security reports: see `SECURITY.md`. Release history is in [`CHANGELOG.md`](CHANGELOG.md); third-party software and data are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ## License
 

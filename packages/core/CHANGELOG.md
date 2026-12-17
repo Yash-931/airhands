@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to this package are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
+[Semantic Versioning](https://semver.org/). While the version is `0.x`, minor releases may include breaking changes.
+
+## [0.1.0-alpha.0] - Unreleased
+
+First preview. Published under the `next` npm tag.
+
+### Added
+
+- **Tracking:** `AirHands.start()` wires a webcam (MediaPipe HandLandmarker, lazy-loaded, GPU with CPU fallback) through One Euro smoothing into the gesture engine. Any `InputSource` can replace the camera; `MockSource` and `makeHand` support camera-less tests.
+- **Gestures:** `pinch`, `fist`, `open`, `point` with hysteresis and hold-time debounce; `kit.gesture()` to define or replace gestures.
+- **Interactions (presets):** `grab`, `rotate`, `scale` (two-hand pinch, with roll), `explode` (two fists pulled apart) and `swipe`, each configurable (`gesture`, `anchor`, ...) or removable. A plugin API (`kit.use`) on which the presets are built.
+- **Custom gestures by example:** `kit.record()` / `fromTemplate()` for poses (with "not this" examples and mirror matching), `kit.recordMotion()` / `kit.motion()` for movements.
+- **three.js adapter (`airhands/three`):** `control`, `createStage` (hit-testing across objects, hover, per-object options), `handOverlay`, `createHologram`, `videoBackground`, `loadModel` (glTF/GLB), `createExplodedView` (parts by hierarchy, `depth` or `names`), pull-out parts with snap-back, push/pull depth, throwing physics (`inertia`), adaptive resolution.
+- **React Three Fiber (`airhands/r3f`):** `<AirHandsProvider>`, `<Stage>`, `<Interactive>`, `<Hologram>`, `<Model>`, `<HandOverlay>`, `<VideoBackground>` and hooks (`useAirHands`, `useGesture`, `useCustomGesture`, `useCustomMotion`, `useGestureRecorder`).
+- **Viewport mapping:** `fit` (`stretch`, `cover`, `contain`), `zone` ("reach") and camera selection options.
+- **Steady hand labels:** continuity-based Left/Right stabilization (`stabilizeHandedness`).
+
+### Known limitations
+
+- Defaults for swipes, motions, push/pull and throwing were tuned on a single webcam and browser.
+- Safari, Chrome and mobile browsers are untested.
+- No WebXR / headset input, no finger-level motion gestures.

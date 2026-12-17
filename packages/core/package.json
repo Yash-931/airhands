@@ -1,7 +1,25 @@
 {
   "name": "airhands",
-  "version": "0.0.1",
-  "description": "Gesture-controlled holographic UI SDK: hand tracking to gestures to interactions.",
+  "version": "0.1.0-alpha.0",
+  "description": "Control 3D scenes with your hands in the browser: webcam hand tracking to stable gestures, ready-made interactions (grab, rotate, scale, explode, swipe, throw) and three.js / React Three Fiber bindings.",
+  "keywords": [
+    "hand-tracking",
+    "gesture",
+    "gestures",
+    "hand-gestures",
+    "mediapipe",
+    "three",
+    "threejs",
+    "three.js",
+    "react-three-fiber",
+    "r3f",
+    "webcam",
+    "hologram",
+    "spatial-ui",
+    "natural-user-interface",
+    "typescript"
+  ],
+  "license": "MIT",
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.cjs",
@@ -30,31 +48,32 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "THIRD_PARTY_NOTICES.md"
   ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
+  },
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "pnpm typecheck && pnpm test && pnpm build"
   },
   "dependencies": {
-    "@mediapipe/tasks-vision": "^0.10.21"
-  },
-  "license": "MIT",
-  "devDependencies": {
-    "@react-three/fiber": "^9.8.2",
-    "@react-three/test-renderer": "^9.1.1",
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
-    "@types/three": "^0.187.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "three": "^0.187.0"
+    "@mediapipe/tasks-vision": "0.10.35"
   },
   "peerDependencies": {
-    "three": ">=0.150.0",
+    "@react-three/fiber": ">=8.15.0",
     "react": ">=18",
-    "@react-three/fiber": ">=8.15.0"
+    "three": ">=0.150.0"
   },
   "peerDependenciesMeta": {
     "three": {
@@ -67,17 +86,15 @@
       "optional": true
     }
   },
-  "keywords": [
-    "hand-tracking",
-    "gestures",
-    "mediapipe",
-    "three.js",
-    "hologram",
-    "webcam",
-    "sdk",
-    "react-three-fiber"
-  ],
-  "engines": {
-    "node": ">=18"
+  "devDependencies": {
+    "@react-three/fiber": "^9.8.2",
+    "@react-three/test-renderer": "^9.1.1",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0"
   }
 }

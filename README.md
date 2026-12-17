@@ -1,17 +1,56 @@
 # airhands
 
-Hand-gesture control for 3D scenes in a few lines of code. See [`packages/core/README.md`](packages/core/README.md) for the SDK docs.
+Hand-gesture control for 3D scenes in the browser. Webcam hand tracking ([MediaPipe](https://ai.google.dev/edge/mediapipe)) → stable gestures → ready-made interactions → your three.js / React Three Fiber scene. Every default can be overridden.
+
+> **Status: alpha (`0.1.0-alpha`).** The API may still change, and the default thresholds were tuned on one webcam. Feedback and bug reports are very welcome.
+
+```ts
+import { AirHands } from 'airhands'
+import { control, handOverlay } from 'airhands/three'
+
+const kit = await AirHands.start({ video })
+control(kit, mesh, { camera })        // pinch-drag moves, fist-drag rotates, two-hand pinch scales
+handOverlay(kit, scene, { camera })   // glowing hand skeleton
+```
+
+**What you get:** grab / rotate / scale / explode / swipe interactions, custom gestures and motions recorded by example, exploded views of glTF models with parts you can pull out, push/pull depth, throwing physics, hit-testing across many objects, a React Three Fiber binding, and a camera-less test harness. Video never leaves the browser.
+
+**Documentation:** [`packages/core/README.md`](packages/core/README.md) (install, quick start, API, recipes, troubleshooting, privacy) · [`packages/core/CHANGELOG.md`](packages/core/CHANGELOG.md)
+
+## Try the examples
 
 ```sh
 pnpm install
-pnpm test                    # unit tests (no camera needed)
-pnpm -C apps/demo dev        # http://localhost:5173  holographic demo
-                             # http://localhost:5173/r3f.html          same scene as React Three Fiber components
-                             # http://localhost:5173/diagnostics.html  threshold tuning
-pnpm build                   # build the package into packages/core/dist
+pnpm demo        # http://localhost:5173/gallery.html
 ```
+
+| Page | What it shows |
+| --- | --- |
+| `/gallery.html` | index of everything below |
+| `/solar-system.html` | grabbing planets that spring back, widening orbits with two fists, swipes to change speed |
+| `/model-viewer.html` | drop any glTF/GLB, explode it, pull parts out, choose how parts are found |
+| `/gesture-lab.html` | record your own poses and motions and map them to actions |
+| `/` and `/r3f.html` | the playground in plain three.js and as React components |
+| `/diagnostics.html`, `/hardening.html` | live gesture confidence; a test-run report for your camera and lighting |
+
+All pages work without a camera too ("Run without camera" uses a synthetic hand).
+
+## Repository
 
 | Path | What |
 | --- | --- |
-| `packages/core` | the `airhands` package: tracking, gestures, interactions, `airhands/three`, `airhands/r3f`, `airhands/testing` |
-| `apps/demo` | demo app (aliases to the package source, so core edits show up live) |
+| [`packages/core`](packages/core) | the published `airhands` package (`airhands`, `airhands/three`, `airhands/r3f`, `airhands/testing`) |
+| [`apps/demo`](apps/demo) | the example app; it aliases `airhands` to the package source, so edits show up live |
+
+```sh
+pnpm test         # unit tests, no camera needed
+pnpm typecheck
+pnpm build        # packages/core/dist
+pnpm smoke        # pack the build, install it into an empty project, check ESM, CJS and types
+```
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`SECURITY.md`](SECURITY.md) and the [code of conduct](CODE_OF_CONDUCT.md). Third-party notices: [`packages/core/THIRD_PARTY_NOTICES.md`](packages/core/THIRD_PARTY_NOTICES.md).
+
+## License
+
+[MIT](LICENSE)
