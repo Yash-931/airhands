@@ -11,10 +11,10 @@ export default defineConfig({
   resolve: {
     dedupe: ['three', 'react', 'react-dom', '@react-three/fiber'],
     alias: [
-      { find: /^holokit\/r3f$/, replacement: core('r3f/index.ts') },
-      { find: /^holokit\/three$/, replacement: core('three/index.ts') },
-      { find: /^holokit\/testing$/, replacement: core('testing/index.ts') },
-      { find: /^holokit$/, replacement: core('index.ts') },
+      { find: /^airhands\/r3f$/, replacement: core('r3f/index.ts') },
+      { find: /^airhands\/three$/, replacement: core('three/index.ts') },
+      { find: /^airhands\/testing$/, replacement: core('testing/index.ts') },
+      { find: /^airhands$/, replacement: core('index.ts') },
     ],
   },
 })

@@ -1,5 +1,5 @@
 {
-  "name": "holokit",
+  "name": "airhands",
   "version": "0.0.1",
   "description": "Gesture-controlled holographic UI SDK: hand tracking to gestures to interactions.",
   "type": "module",

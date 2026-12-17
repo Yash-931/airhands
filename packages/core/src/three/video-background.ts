@@ -4,7 +4,7 @@ export interface VideoBackgroundOptions {
   /**
    * `'cover'` (default) fills the viewport and crops the overflow, like CSS `object-fit: cover`.
    * `'stretch'` squashes the whole image to the viewport. Pair `'cover'` with `view: { fit: 'cover' }`
-   * on Holokit so hands line up with the video. (`'contain'` isn't offered for a texture background:
+   * on AirHands so hands line up with the video. (`'contain'` isn't offered for a texture background:
    * use a CSS-positioned `<video>` behind a transparent canvas for letterboxing.)
    */
   fit?: 'cover' | 'stretch'
@@ -24,7 +24,7 @@ export interface VideoBackground {
  * Show a webcam `<video>` as the scene background so 3D objects float in front of the user.
  * It follows window resizes and video size changes on its own (it hooks `scene.onBeforeRender`).
  *
- *     const kit = await Holokit.start({ video, view: { fit: 'cover' } })
+ *     const kit = await AirHands.start({ video, view: { fit: 'cover' } })
  *     videoBackground(scene, video)
  */
 export function videoBackground(scene: Scene, video: HTMLVideoElement, { fit = 'cover', mirror = true }: VideoBackgroundOptions = {}): VideoBackground {

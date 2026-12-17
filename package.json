@@ -1,5 +1,5 @@
 {
-  "name": "holokit-monorepo",
+  "name": "airhands-monorepo",
   "private": true,
   "packageManager": "pnpm@12.5.1",
   "scripts": {

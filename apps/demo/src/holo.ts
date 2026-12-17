@@ -1,6 +1,6 @@
-import { Holokit, type InputSource } from 'holokit'
-import { adaptivePixelRatio, createHologram, createStage, findParts, glow, handOverlay, loadModel, videoBackground, type VideoBackground } from 'holokit/three'
-import { MockSource, makeFrame, makeHand } from 'holokit/testing'
+import { AirHands, type InputSource } from 'airhands'
+import { adaptivePixelRatio, createHologram, createStage, findParts, glow, handOverlay, loadModel, videoBackground, type VideoBackground } from 'airhands/three'
+import { MockSource, makeFrame, makeHand } from 'airhands/testing'
 import { buildReactor } from './sample-reactor'
 import {
   AmbientLight,
@@ -28,7 +28,7 @@ const statusEl = $('status')
 const chipsEl = $('chips')
 const targetEl = $('target')
 
-// ── three.js scene (nothing holokit-specific here) ───────────────────────────
+// ── three.js scene (nothing airhands-specific here) ───────────────────────────
 const renderer = new WebGLRenderer({ canvas, antialias: true })
 // Holograms are transparent and overlap, which is expensive on a Retina screen: drop the resolution
 // automatically if the frame rate sags, and win it back when there is room.
@@ -111,10 +111,10 @@ renderer.setAnimationLoop(() => {
   }
 })
 
-// ── holokit: the whole integration ───────────────────────────────────────────
+// ── airhands: the whole integration ───────────────────────────────────────────
 // ?cam=480 asks for a 640x480 camera instead of 1280x720, to see whether capture resolution matters on your machine.
 const lowCam = new URLSearchParams(location.search).get('cam') === '480'
-let kit: Holokit | null = null
+let kit: AirHands | null = null
 
 async function begin(source?: InputSource) {
   $<HTMLButtonElement>('startCam').disabled = true
@@ -122,7 +122,7 @@ async function begin(source?: InputSource) {
   statusEl.classList.remove('err')
   statusEl.textContent = source ? 'Starting…' : 'Loading model and requesting camera…'
   try {
-    kit = await Holokit.start({
+    kit = await AirHands.start({
       ...(source ? { source } : { video: cam, camera: lowCam ? { width: 640, height: 480 } : { width: 1280, height: 720 } }),
       view: { aspect: () => camera.aspect }, // hands map onto the full viewport
     })

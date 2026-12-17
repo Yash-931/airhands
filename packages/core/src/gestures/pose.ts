@@ -128,7 +128,7 @@ export function buildTemplate(name: string, samples: number[][], negatives: numb
  */
 export function fromTemplate(template: PoseTemplate): Classifier {
   if (template?.version !== 1 || !Array.isArray(template.samples) || template.samples.length === 0) {
-    throw new Error('not a holokit pose template (version 1 expected)')
+    throw new Error('not a airhands pose template (version 1 expected)')
   }
   const { samples, negatives = [], near, far, orientation, aspect } = template
   return (hand) => {

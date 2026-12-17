@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Holokit, createViewMapper, pinchPoint } from '../src'
+import { AirHands, createViewMapper, pinchPoint } from '../src'
 import { buildConstraints, listCameras } from '../src/input/camera'
 import { MockSource, makeFrame, makeHand } from '../src/testing'
 
@@ -103,10 +103,10 @@ describe('createViewMapper', () => {
   })
 })
 
-describe('Holokit with a view', () => {
-  const start = async (view: Parameters<typeof Holokit.start>[0] extends infer O ? (O extends { view?: infer V } ? V : never) : never) => {
+describe('AirHands with a view', () => {
+  const start = async (view: Parameters<typeof AirHands.start>[0] extends infer O ? (O extends { view?: infer V } ? V : never) : never) => {
     const source = new MockSource()
-    const kit = await Holokit.start({ source, smoothing: false, view })
+    const kit = await AirHands.start({ source, smoothing: false, view })
     return { source, kit }
   }
 
@@ -130,7 +130,7 @@ describe('Holokit with a view', () => {
   it('classifies gestures on the raw image, so a view never changes which gestures fire', async () => {
     const names = async (view?: Parameters<typeof start>[0]) => {
       const source = new MockSource()
-      const kit = await Holokit.start({ source, smoothing: false, ...(view ? { view } : {}) })
+      const kit = await AirHands.start({ source, smoothing: false, ...(view ? { view } : {}) })
       const log: string[] = []
       kit.on('*', (e) => 'gesture' in e && e.phase === 'start' && log.push(e.gesture))
       let t = 0
@@ -168,7 +168,7 @@ describe('Holokit with a view', () => {
     ]
     const roll = async (view?: { aspect: number }) => {
       const source = new MockSource()
-      const kit = await Holokit.start({ source, smoothing: false, ...(view ? { view } : {}) })
+      const kit = await AirHands.start({ source, smoothing: false, ...(view ? { view } : {}) })
       let rotation = 0
       kit.on('scale:update', (e) => (rotation = e.rotation))
       source.push(makeFrame(0, ...both(0)))

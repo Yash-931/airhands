@@ -137,7 +137,7 @@ export function buildMotionTemplate(name: string, samples: number[][], { aspect 
 
 /** 0..1 how well a path matches a recorded motion. */
 export function motionConfidence(template: MotionTemplate, points: readonly { x: number; y: number }[]): number {
-  if (template?.version !== 1 || template.kind !== 'motion' || template.samples.length === 0) throw new Error('not a holokit motion template (version 1 expected)')
+  if (template?.version !== 1 || template.kind !== 'motion' || template.samples.length === 0) throw new Error('not a airhands motion template (version 1 expected)')
   const shape = motionShape(points)
   let d = Infinity
   for (const s of template.samples) d = Math.min(d, shapeDistance(shape, s))

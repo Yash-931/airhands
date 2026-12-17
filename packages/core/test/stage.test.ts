@@ -1,6 +1,6 @@
 import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Scene, SphereGeometry, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { Holokit, palmCenter, pinchPoint, type Vec2 } from '../src'
+import { AirHands, palmCenter, pinchPoint, type Vec2 } from '../src'
 import { control, createStage, type StageEvents } from '../src/three'
 import type { ExplodedView } from '../src/three'
 import { MockSource, makeFrame, makeHand, type Pose } from '../src/testing'
@@ -36,7 +36,7 @@ const box = (x: number, y: number, z = 0) => {
 
 async function setup(stageOptions: Partial<Parameters<typeof createStage>[1]> = {}) {
   const source = new MockSource()
-  const kit = await Holokit.start({ source, smoothing: false, presets: { rotate: { gain: 1 }, scale: { aspect: 1 }, explode: { aspect: 1, range: 0.5 } } })
+  const kit = await AirHands.start({ source, smoothing: false, presets: { rotate: { gain: 1 }, scale: { aspect: 1 }, explode: { aspect: 1, range: 0.5 } } })
   const stage = createStage(kit, { camera, ...stageOptions })
   let t = 0
   // Frames are 40ms apart: hover is re-checked at most every 33ms by default.
@@ -302,7 +302,7 @@ describe('stage: hover throttle', () => {
   it('re-checks hover at most every hoverIntervalMs, and every frame when set to 0', async () => {
     const run = async (hoverIntervalMs?: number) => {
       const source = new MockSource()
-      const kit = await Holokit.start({ source, smoothing: false })
+      const kit = await AirHands.start({ source, smoothing: false })
       const stage = createStage(kit, { camera, ...(hoverIntervalMs === undefined ? {} : { hoverIntervalMs }) })
       const a = box(-2, 0)
       stage.add(a)
@@ -1078,7 +1078,7 @@ describe('stage: throwing physics (inertia)', () => {
 describe('control: throwing physics', () => {
   it('a single controlled object keeps going after a fast drag, and stops when told to', async () => {
     const source = new MockSource()
-    const kit = await Holokit.start({ source, smoothing: false, presets: { rotate: { gain: 1 } } })
+    const kit = await AirHands.start({ source, smoothing: false, presets: { rotate: { gain: 1 } } })
     const cube = box(0, 0)
     const c = control(kit, cube, { camera, inertia: true, autoUpdate: false })
     let t = 0
@@ -1099,7 +1099,7 @@ describe('control: throwing physics', () => {
 
   it('does nothing without the option', async () => {
     const source = new MockSource()
-    const kit = await Holokit.start({ source, smoothing: false })
+    const kit = await AirHands.start({ source, smoothing: false })
     const cube = box(0, 0)
     const c = control(kit, cube, { camera })
     let t = 0

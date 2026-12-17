@@ -1,6 +1,6 @@
-import { fromTemplate } from 'holokit'
-import { createHologram, createStage, glow, handOverlay } from 'holokit/three'
-import { makeFrame, makeHand } from 'holokit/testing'
+import { fromTemplate } from 'airhands'
+import { createHologram, createStage, glow, handOverlay } from 'airhands/three'
+import { makeFrame, makeHand } from 'airhands/testing'
 import { BufferGeometry, Euler, Float32BufferAttribute, Group, LineBasicMaterial, LineLoop, Mesh, MeshBasicMaterial, SphereGeometry, TorusGeometry, Vector3, type Object3D } from 'three'
 import { $, createWorld, savedGestures, startKit } from './shell'
 
@@ -104,7 +104,7 @@ onFrame((dt) => {
   if (!held.has(sunBody.object)) sunBody.object.rotation.y += dt * 0.2
 })
 
-// ── holokit ───────────────────────────────────────────────────────────────────
+// ── airhands ───────────────────────────────────────────────────────────────────
 const kit = await startKit(camera, (source) => {
   // Scripted hand for camera-less runs: sweeps over the planets, pinching and dragging them.
   let t = 0

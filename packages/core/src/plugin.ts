@@ -1,7 +1,7 @@
-import type { Holokit } from './holokit'
+import type { AirHands } from './airhands'
 
 /**
- * A plugin adds behavior using only the public Holokit API (`on`, `onFrame`, `isActive`,
+ * A plugin adds behavior using only the public AirHands API (`on`, `onFrame`, `isActive`,
  * `emit`, ...). The built-in grab/rotate/scale presets are plugins too, so anything they
  * do, yours can.
  *
@@ -10,5 +10,5 @@ import type { Holokit } from './holokit'
 export interface Plugin {
   /** Unique name. `kit.disable(name)` / `kit.enable(name)` address it. */
   name: string
-  install(kit: Holokit): void | (() => void)
+  install(kit: AirHands): void | (() => void)
 }

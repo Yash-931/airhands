@@ -1,24 +1,24 @@
 import { useThree } from '@react-three/fiber'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode, type RefObject } from 'react'
-import { Holokit, type HolokitOptions } from '../holokit'
+import { AirHands, type AirHandsOptions } from '../airhands'
 import type { GesturePhase, GestureEvent } from '../gestures/engine'
 import type { ExplodeEvent, GrabEvent, MotionEvent, RotateEvent, ScaleEvent, SwipeDirection, SwipeEvent } from '../interactions/types'
-import type { HolokitEvent } from '../holokit'
+import type { AirHandsEvent } from '../airhands'
 import type { InputSource } from '../types'
 
-export type HolokitStatus = 'idle' | 'starting' | 'ready' | 'error'
+export type AirHandsStatus = 'idle' | 'starting' | 'ready' | 'error'
 
-export interface HolokitContextValue {
-  kit: Holokit | null
-  status: HolokitStatus
+export interface AirHandsContextValue {
+  kit: AirHands | null
+  status: AirHandsStatus
   error: Error | null
   /** Viewport aspect ratio, kept up to date by <Stage>; two-hand scale/roll reads it. */
   aspect: MutableRefObject<number>
 }
 
-export const HolokitContext = createContext<HolokitContextValue | null>(null)
+export const AirHandsContext = createContext<AirHandsContextValue | null>(null)
 
-export interface HolokitProviderProps extends Omit<HolokitOptions, 'video' | 'source'> {
+export interface AirHandsProviderProps extends Omit<AirHandsOptions, 'video' | 'source'> {
   // `view` (inherited) maps the camera image onto your viewport: `{ fit: 'cover' }` for a video
   // background, `{ zone: 0.7 }` for reach. Its viewport aspect defaults to the Canvas's, and
   // changing `view` after start updates tracking live.
@@ -31,12 +31,12 @@ export interface HolokitProviderProps extends Omit<HolokitOptions, 'video' | 'so
    * camera permission prompt to be user-initiated.
    */
   enabled?: boolean
-  onReady?: (kit: Holokit) => void
+  onReady?: (kit: AirHands) => void
   onError?: (error: Error) => void
   children?: ReactNode
 }
 
-const isRef = (v: HolokitProviderProps['video']): v is RefObject<HTMLVideoElement | null> =>
+const isRef = (v: AirHandsProviderProps['video']): v is RefObject<HTMLVideoElement | null> =>
   !!v && typeof v === 'object' && 'current' in v
 
 /**
@@ -44,13 +44,13 @@ const isRef = (v: HolokitProviderProps['video']): v is RefObject<HTMLVideoElemen
  * (React context crosses the Canvas boundary). Options are read when tracking starts; to
  * apply new ones, change `key` or toggle `enabled`.
  *
- *     <HolokitProvider video={videoRef}>
+ *     <AirHandsProvider video={videoRef}>
  *       <Canvas>...</Canvas>
- *     </HolokitProvider>
+ *     </AirHandsProvider>
  */
-export function HolokitProvider({ video, source, enabled = true, onReady, onError, children, ...options }: HolokitProviderProps) {
-  const [kit, setKit] = useState<Holokit | null>(null)
-  const [status, setStatus] = useState<HolokitStatus>('idle')
+export function AirHandsProvider({ video, source, enabled = true, onReady, onError, children, ...options }: AirHandsProviderProps) {
+  const [kit, setKit] = useState<AirHands | null>(null)
+  const [status, setStatus] = useState<AirHandsStatus>('idle')
   const [error, setError] = useState<Error | null>(null)
   const aspect = useRef(4 / 3)
 
@@ -61,7 +61,7 @@ export function HolokitProvider({ video, source, enabled = true, onReady, onErro
   useEffect(() => {
     if (!enabled) return
     let cancelled = false
-    let started: Holokit | null = null
+    let started: AirHands | null = null
     setStatus('starting')
     setError(null)
 
@@ -71,7 +71,7 @@ export function HolokitProvider({ video, source, enabled = true, onReady, onErro
       const presets = withViewportAspect(o.presets, aspect)
       const view = o.view && { aspect: () => aspect.current, ...o.view }
       const element = isRef(v) ? v.current : v
-      Holokit.start({ ...o, presets, view, source, video: element ?? undefined })
+      AirHands.start({ ...o, presets, view, source, video: element ?? undefined })
         .then((k) => {
           if (cancelled) return k.stop()
           started = k
@@ -106,11 +106,11 @@ export function HolokitProvider({ video, source, enabled = true, onReady, onErro
   }, [kit, view?.fit, view?.aspect, view?.imageAspect, zoneKey])
 
   const value = useMemo(() => ({ kit, status, error, aspect }), [kit, status, error])
-  return <HolokitContext.Provider value={value}>{children}</HolokitContext.Provider>
+  return <AirHandsContext.Provider value={value}>{children}</AirHandsContext.Provider>
 }
 
 /** Default the two-hand scale/roll aspect to the viewport's, unless the caller set their own. */
-function withViewportAspect(presets: HolokitOptions['presets'], aspect: MutableRefObject<number>): HolokitOptions['presets'] {
+function withViewportAspect(presets: AirHandsOptions['presets'], aspect: MutableRefObject<number>): AirHandsOptions['presets'] {
   if (presets === false) return false
   const p = presets === true || presets === undefined ? {} : presets
   if (p.scale === false) return p
@@ -119,7 +119,7 @@ function withViewportAspect(presets: HolokitOptions['presets'], aspect: MutableR
 
 /** Keep the provider's shared viewport aspect ratio in sync with the Canvas. Call from inside <Canvas>. */
 export function useSyncViewportAspect(): void {
-  const ctx = useContext(HolokitContext)
+  const ctx = useContext(AirHandsContext)
   const size = useThree((s) => s.size)
   const aspect = ctx?.aspect
   useEffect(() => {
@@ -127,19 +127,19 @@ export function useSyncViewportAspect(): void {
   }, [aspect, size.width, size.height])
 }
 
-function useContextValue(): HolokitContextValue {
-  const ctx = useContext(HolokitContext)
-  if (!ctx) throw new Error('holokit/r3f: wrap your app in <HolokitProvider> (outside <Canvas>).')
+function useContextValue(): AirHandsContextValue {
+  const ctx = useContext(AirHandsContext)
+  if (!ctx) throw new Error('airhands/r3f: wrap your app in <AirHandsProvider> (outside <Canvas>).')
   return ctx
 }
 
-/** The running Holokit instance, or `null` while it is starting. */
-export function useHolokit(): Holokit | null {
+/** The running AirHands instance, or `null` while it is starting. */
+export function useAirHands(): AirHands | null {
   return useContextValue().kit
 }
 
 /** Tracking state, for "allow camera" / loading / error UI. */
-export function useHolokitStatus(): { status: HolokitStatus; error: Error | null } {
+export function useAirHandsStatus(): { status: AirHandsStatus; error: Error | null } {
   const { status, error } = useContextValue()
   return { status, error }
 }
@@ -157,10 +157,10 @@ export function useGesture(event: `scale:${GesturePhase}`, cb: (e: ScaleEvent) =
 export function useGesture(event: `explode:${GesturePhase}`, cb: (e: ExplodeEvent) => void): void
 export function useGesture(event: 'swipe' | `swipe:${SwipeDirection}`, cb: (e: SwipeEvent) => void): void
 export function useGesture(event: 'motion' | `motion:${string}`, cb: (e: MotionEvent) => void): void
-export function useGesture(event: '*', cb: (e: HolokitEvent) => void): void
+export function useGesture(event: '*', cb: (e: AirHandsEvent) => void): void
 export function useGesture(event: string, cb: (e: GestureEvent) => void): void
 export function useGesture(event: string, cb: (e: never) => void): void {
-  const kit = useHolokit()
+  const kit = useAirHands()
   const ref = useRef(cb)
   ref.current = cb
   useEffect(() => {

@@ -2,7 +2,7 @@ import { Canvas } from '@react-three/fiber'
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BoxGeometry, CylinderGeometry, IcosahedronGeometry, SphereGeometry, TorusGeometry, TorusKnotGeometry, type BufferGeometry, type Group } from 'three'
-import { AdaptiveQuality, HandOverlay, Hologram, HolokitProvider, Interactive, Model, Stage, VideoBackground, useGesture, useHolokitStatus, useStage } from 'holokit/r3f'
+import { AdaptiveQuality, HandOverlay, Hologram, AirHandsProvider, Interactive, Model, Stage, VideoBackground, useGesture, useAirHandsStatus, useStage } from 'airhands/r3f'
 
 /** A twelve-part assembly for the exploded view: each part is its own group, so each moves as a whole. */
 const disc = (r: number, h: number) => new CylinderGeometry(r, r, h, 40).rotateX(Math.PI / 2)
@@ -54,7 +54,7 @@ const SHAPES = [
 /** Where each registered object lives: the three shapes, then the reactor. */
 const HOMES: [number, number, number][] = [...SHAPES.map((s): [number, number, number] => [s.x, 0, 0]), [0, 1.55, 0]]
 
-/** The whole 3D scene. Everything holokit-specific is <Stage>, <Interactive>, <HandOverlay>. */
+/** The whole 3D scene. Everything airhands-specific is <Stage>, <Interactive>, <HandOverlay>. */
 interface TrashState {
   show: boolean
   over: boolean
@@ -146,7 +146,7 @@ function Scene({ video, ar, models, trash, onTrash, onRemove }: SceneProps) {
 }
 
 function Status() {
-  const { status, error } = useHolokitStatus()
+  const { status, error } = useAirHandsStatus()
   if (status === 'error') return <div className="err">Could not start: {error?.message}</div>
   return <div>{status === 'starting' ? 'Loading model and requesting camera…' : status}</div>
 }
@@ -176,7 +176,7 @@ function App() {
   }, [])
 
   return (
-    <HolokitProvider video={video} enabled={started} camera={{ width: 1280, height: 720 }} view={{ fit: ar ? 'cover' : 'stretch' }}>
+    <AirHandsProvider video={video} enabled={started} camera={{ width: 1280, height: 720 }} view={{ fit: ar ? 'cover' : 'stretch' }}>
       <div className="canvas">
         <Canvas camera={{ position: [0, 0, 5], fov: 50 }} dpr={[1, 2]}>
           <Scene video={video} ar={ar} models={models} trash={trash} onTrash={setTrashState} onRemove={(id) => setModels((ms) => ms.filter((m) => m.id !== id))} />
@@ -185,7 +185,7 @@ function App() {
       <video ref={video} playsInline muted style={{ display: started ? 'block' : 'none', opacity: ar ? 0 : undefined }} />
       <div className="hud">
         <h1>
-          HOLOKIT<small>react-three-fiber bindings</small>
+          AIRHANDS<small>react-three-fiber bindings</small>
         </h1>
         <div className="panel">
           <Status />
@@ -216,7 +216,7 @@ function App() {
           <div style={{ color: '#64748b' }}>Loads the MediaPipe model (~10 MB). Your video never leaves this browser.</div>
         </div>
       )}
-    </HolokitProvider>
+    </AirHandsProvider>
   )
 }
 

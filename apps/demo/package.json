@@ -1,5 +1,5 @@
 {
-  "name": "holokit-demo",
+  "name": "airhands-demo",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@react-three/fiber": "^9.8.2",
-    "holokit": "workspace:*",
+    "airhands": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0"

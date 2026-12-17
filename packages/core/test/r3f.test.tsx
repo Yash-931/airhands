@@ -3,8 +3,8 @@ import ReactThreeTestRenderer from '@react-three/test-renderer'
 import { StrictMode, createRef, type ReactElement } from 'react'
 import { BoxGeometry, Group, Vector3, type Mesh, type Scene, type ShaderMaterial } from 'three'
 import { describe, expect, it, vi } from 'vitest'
-import { buildMotionTemplate, motionShape, buildTemplate, extractPose, palmCenter, pinchPoint, type Holokit, type Vec2 } from '../src'
-import { AdaptiveQuality, HandOverlay, Hologram, HolokitProvider, Interactive, Model, Stage, VideoBackground, useCustomGesture, useCustomMotion, useGesture, useGestureRecorder, useHolokit, useHolokitStatus, type GestureRecorder } from '../src/r3f'
+import { buildMotionTemplate, motionShape, buildTemplate, extractPose, palmCenter, pinchPoint, type AirHands, type Vec2 } from '../src'
+import { AdaptiveQuality, HandOverlay, Hologram, AirHandsProvider, Interactive, Model, Stage, VideoBackground, useCustomGesture, useCustomMotion, useGesture, useGestureRecorder, useAirHands, useAirHandsStatus, type GestureRecorder } from '../src/r3f'
 import type { LoadedModel } from '../src/three'
 import { makeGlb } from './glb'
 import { MockSource, makeFrame, makeHand, type Pose } from '../src/testing'
@@ -46,19 +46,19 @@ async function mount(tree: (source: CountingSource) => ReactElement) {
   return { renderer, source, push }
 }
 
-describe('<HolokitProvider>', () => {
+describe('<AirHandsProvider>', () => {
   it('starts tracking, exposes the kit and status, and stops on unmount', async () => {
-    let kit: Holokit | null = null
+    let kit: AirHands | null = null
     let status = ''
     function Probe() {
-      kit = useHolokit()
-      status = useHolokitStatus().status
+      kit = useAirHands()
+      status = useAirHandsStatus().status
       return null
     }
     const { renderer, source } = await mount((s) => (
-      <HolokitProvider source={s} {...providerProps}>
+      <AirHandsProvider source={s} {...providerProps}>
         <Probe />
-      </HolokitProvider>
+      </AirHandsProvider>
     ))
     expect(kit).not.toBeNull()
     expect(status).toBe('ready')
@@ -71,7 +71,7 @@ describe('<HolokitProvider>', () => {
   it('opens the source once under React StrictMode (double mount)', async () => {
     const { source } = await mount((s) => (
       <StrictMode>
-        <HolokitProvider source={s} {...providerProps} />
+        <AirHandsProvider source={s} {...providerProps} />
       </StrictMode>
     ))
     expect(source.starts).toBe(1)
@@ -79,7 +79,7 @@ describe('<HolokitProvider>', () => {
 
   it('does nothing until enabled, then starts', async () => {
     const source = new CountingSource()
-    const tree = (enabled: boolean) => <HolokitProvider source={source} enabled={enabled} {...providerProps} />
+    const tree = (enabled: boolean) => <AirHandsProvider source={source} enabled={enabled} {...providerProps} />
     const renderer = await ReactThreeTestRenderer.create(tree(false))
     await settle()
     expect(source.starts).toBe(0)
@@ -97,14 +97,14 @@ describe('<HolokitProvider>', () => {
     const onError = vi.fn()
     let seen = { status: '', message: '' }
     function Probe() {
-      const s = useHolokitStatus()
+      const s = useAirHandsStatus()
       seen = { status: s.status, message: s.error?.message ?? '' }
       return null
     }
     await ReactThreeTestRenderer.create(
-      <HolokitProvider source={new Broken()} onError={onError} {...providerProps}>
+      <AirHandsProvider source={new Broken()} onError={onError} {...providerProps}>
         <Probe />
-      </HolokitProvider>,
+      </AirHandsProvider>,
     )
     await settle()
     expect(seen).toEqual({ status: 'error', message: 'no camera' })
@@ -113,10 +113,10 @@ describe('<HolokitProvider>', () => {
 
   it('hooks give a clear error outside the provider', async () => {
     function Bad() {
-      useHolokit()
+      useAirHands()
       return null
     }
-    await expect(ReactThreeTestRenderer.create(<Bad />)).rejects.toThrow(/HolokitProvider/)
+    await expect(ReactThreeTestRenderer.create(<Bad />)).rejects.toThrow(/AirHandsProvider/)
   })
 })
 
@@ -128,9 +128,9 @@ describe('useGesture', () => {
       return null
     }
     const tree = (tag: string, s: MockSource) => (
-      <HolokitProvider source={s} {...providerProps}>
+      <AirHandsProvider source={s} {...providerProps}>
         <Probe tag={tag} />
-      </HolokitProvider>
+      </AirHandsProvider>
     )
     const { renderer, source, push } = await mount((s) => tree('first', s))
     await renderer.update(tree('second', source))
@@ -141,13 +141,13 @@ describe('useGesture', () => {
 
 describe('<Stage> and <Interactive>', () => {
   const scene = (ref: React.Ref<Group>, extra: Record<string, unknown> = {}) => (s: MockSource) => (
-    <HolokitProvider source={s} {...providerProps}>
+    <AirHandsProvider source={s} {...providerProps}>
       <Stage>
         <Interactive ref={ref} {...extra}>
           <mesh geometry={box} />
         </Interactive>
       </Stage>
-    </HolokitProvider>
+    </AirHandsProvider>
   )
 
   it('moves an Interactive group when it is pinch-dragged under the hand', async () => {
@@ -204,9 +204,9 @@ describe('<Stage> and <Interactive>', () => {
     const ref = createRef<Group>()
     const source = new CountingSource()
     const tree = (show: boolean) => (
-      <HolokitProvider source={source} {...providerProps}>
+      <AirHandsProvider source={source} {...providerProps}>
         <Stage>{show && <Interactive ref={ref}><mesh geometry={box} /></Interactive>}</Stage>
-      </HolokitProvider>
+      </AirHandsProvider>
     )
     const renderer = await ReactThreeTestRenderer.create(tree(true))
     await settle()
@@ -220,13 +220,13 @@ describe('<Stage> and <Interactive>', () => {
   it('glow prop eases a hologram toward highlighted on hover and held', async () => {
     const ref = createRef<Group>()
     const { renderer, push } = await mount((s) => (
-      <HolokitProvider source={s} {...providerProps}>
+      <AirHandsProvider source={s} {...providerProps}>
         <Stage>
           <Interactive ref={ref} glow>
             <Hologram geometry={box} />
           </Interactive>
         </Stage>
-      </HolokitProvider>
+      </AirHandsProvider>
     ))
     const uGlow = () => {
       const mesh = ref.current!.children[0]!.children[0] as Mesh
@@ -250,16 +250,16 @@ describe('<Stage> and <Interactive>', () => {
   })
 
   it('<Stage> throws a clear error outside the provider', async () => {
-    await expect(ReactThreeTestRenderer.create(<Stage />)).rejects.toThrow(/HolokitProvider/)
+    await expect(ReactThreeTestRenderer.create(<Stage />)).rejects.toThrow(/AirHandsProvider/)
   })
 })
 
 describe('<HandOverlay>', () => {
   it('adds a hand overlay to the scene and removes it on unmount', async () => {
     const { renderer, push } = await mount((s) => (
-      <HolokitProvider source={s} {...providerProps}>
+      <AirHandsProvider source={s} {...providerProps}>
         <HandOverlay depth={3} />
-      </HolokitProvider>
+      </AirHandsProvider>
     ))
     // The overlay is added imperatively, so look at the real three.js scene, not the React tree.
     const three = renderer.scene.instance as Scene
@@ -286,9 +286,9 @@ describe('view and <VideoBackground>', () => {
 
   it('shows the video as the scene background and restores it on unmount', async () => {
     const { renderer } = await mount((s) => (
-      <HolokitProvider source={s} {...providerProps}>
+      <AirHandsProvider source={s} {...providerProps}>
         <VideoBackground video={fakeVideo} />
-      </HolokitProvider>
+      </AirHandsProvider>
     ))
     const three = renderer.scene.instance as Scene
     expect((three.background as { isVideoTexture?: boolean } | null)?.isVideoTexture).toBe(true)
@@ -297,16 +297,16 @@ describe('view and <VideoBackground>', () => {
   })
 
   it('applies the provider view prop, defaults its aspect to the canvas, and follows changes', async () => {
-    let kit: Holokit | null = null
+    let kit: AirHands | null = null
     function Probe() {
-      kit = useHolokit()
+      kit = useAirHands()
       return null
     }
     const source = new CountingSource()
     const tree = (fit: 'cover' | 'contain') => (
-      <HolokitProvider source={source} view={{ fit }} {...providerProps}>
+      <AirHandsProvider source={source} view={{ fit }} {...providerProps}>
         <Probe />
-      </HolokitProvider>
+      </AirHandsProvider>
     )
     const renderer = await ReactThreeTestRenderer.create(tree('cover'))
     await settle()
@@ -323,13 +323,13 @@ describe('view and <VideoBackground>', () => {
     const ref = createRef<Group>()
     const source = new CountingSource()
     const renderer = await ReactThreeTestRenderer.create(
-      <HolokitProvider source={source} view={{ fit: 'cover', imageAspect: 4 / 3, aspect: 2 }} {...providerProps}>
+      <AirHandsProvider source={source} view={{ fit: 'cover', imageAspect: 4 / 3, aspect: 2 }} {...providerProps}>
         <Stage>
           <Interactive ref={ref}>
             <mesh geometry={box} />
           </Interactive>
         </Stage>
-      </HolokitProvider>,
+      </AirHandsProvider>,
     )
     await settle()
     let t = 0
@@ -343,13 +343,13 @@ describe('view and <VideoBackground>', () => {
     const source2 = new CountingSource()
     const ref2 = createRef<Group>()
     await ReactThreeTestRenderer.create(
-      <HolokitProvider source={source2} {...providerProps}>
+      <AirHandsProvider source={source2} {...providerProps}>
         <Stage>
           <Interactive ref={ref2}>
             <mesh geometry={box} />
           </Interactive>
         </Stage>
-      </HolokitProvider>,
+      </AirHandsProvider>,
     )
     await settle()
     let t2 = 0
@@ -370,9 +370,9 @@ describe('<Model> and useModel', () => {
   it('loads and renders a model, calls onLoad, and frees it on unmount', async () => {
     let model: LoadedModel | null = null
     const { renderer } = await mount((s) => (
-      <HolokitProvider source={s} {...providerProps}>
+      <AirHandsProvider source={s} {...providerProps}>
         <Model src={makeGlb()} onLoad={(m) => (model = m)} position={[0, 1, 0]} />
-      </HolokitProvider>
+      </AirHandsProvider>
     ))
     await until(() => model !== null)
     const three = renderer.scene.instance as Scene
@@ -388,9 +388,9 @@ describe('<Model> and useModel', () => {
   it('applies loader options like look and size', async () => {
     let model: LoadedModel | null = null
     await mount((s) => (
-      <HolokitProvider source={s} {...providerProps}>
+      <AirHandsProvider source={s} {...providerProps}>
         <Model src={new File([makeGlb()], 'a.glb')} look="hologram" size={3} onLoad={(m) => (model = m)} />
-      </HolokitProvider>
+      </AirHandsProvider>
     ))
     await until(() => model !== null)
     expect(model!.bounds.getSize(new Vector3()).z).toBeCloseTo(3, 5)
@@ -403,9 +403,9 @@ describe('<Model> and useModel', () => {
     const b = makeGlb({ dims: [1, 1, 1] })
     const source = new CountingSource()
     const tree = (src: ArrayBuffer) => (
-      <HolokitProvider source={source} {...providerProps}>
+      <AirHandsProvider source={source} {...providerProps}>
         <Model src={src} onLoad={(m) => loaded.push(m)} />
-      </HolokitProvider>
+      </AirHandsProvider>
     )
     const renderer = await ReactThreeTestRenderer.create(tree(a))
     await until(() => loaded.length === 1)
@@ -421,9 +421,9 @@ describe('<Model> and useModel', () => {
   it('reports bad data through onError and renders nothing', async () => {
     const errors: Error[] = []
     const { renderer } = await mount((s) => (
-      <HolokitProvider source={s} {...providerProps}>
+      <AirHandsProvider source={s} {...providerProps}>
         <Model src={new ArrayBuffer(8)} onError={(e) => errors.push(e)} />
-      </HolokitProvider>
+      </AirHandsProvider>
     ))
     await until(() => errors.length > 0)
     expect(errors[0]!.message).toMatch(/could not load model/)
@@ -432,9 +432,9 @@ describe('<Model> and useModel', () => {
 
   it('renders nothing while src is null', async () => {
     const { renderer } = await mount((s) => (
-      <HolokitProvider source={s} {...providerProps}>
+      <AirHandsProvider source={s} {...providerProps}>
         <Model src={null} />
-      </HolokitProvider>
+      </AirHandsProvider>
     ))
     expect((renderer.scene.instance as Scene).children).toHaveLength(0)
   })
@@ -443,13 +443,13 @@ describe('<Model> and useModel', () => {
     const ref = createRef<Group>()
     let ready = false
     const { push } = await mount((s) => (
-      <HolokitProvider source={s} {...providerProps}>
+      <AirHandsProvider source={s} {...providerProps}>
         <Stage>
           <Interactive ref={ref}>
             <Model src={makeGlb()} onLoad={() => (ready = true)} />
           </Interactive>
         </Stage>
-      </HolokitProvider>
+      </AirHandsProvider>
     ))
     await until(() => ready)
     push(at(CENTER))
@@ -490,7 +490,7 @@ describe('exploded view through <Interactive>', () => {
   const fists = (spread: number) => [fist('Left', -spread), fist('Right', spread)]
 
   const assembly = (ref: React.Ref<Group>, gestures?: { explode?: boolean }) => (s: MockSource) => (
-    <HolokitProvider source={s} {...providerProps} presets={{ explode: { aspect: 1, range: 0.5 } }}>
+    <AirHandsProvider source={s} {...providerProps} presets={{ explode: { aspect: 1, range: 0.5 } }}>
       <Stage>
         <Interactive ref={ref} gestures={gestures}>
           <group>
@@ -500,14 +500,14 @@ describe('exploded view through <Interactive>', () => {
           </group>
         </Interactive>
       </Stage>
-    </HolokitProvider>
+    </AirHandsProvider>
   )
 
   it('two fists pulled apart separate the parts, and the selection reports the explode interaction', async () => {
     const ref = createRef<Group>()
     const log: string[] = []
     const { push } = await mount((s) => (
-      <HolokitProvider source={s} {...providerProps} presets={{ explode: { aspect: 1, range: 0.5 } }}>
+      <AirHandsProvider source={s} {...providerProps} presets={{ explode: { aspect: 1, range: 0.5 } }}>
         <Stage>
           <Interactive ref={ref} gestures={{ explode: true }} onSelect={(i) => log.push(`select ${i}`)} onRelease={(i) => log.push(`release ${i}`)}>
             <group>
@@ -517,7 +517,7 @@ describe('exploded view through <Interactive>', () => {
             </group>
           </Interactive>
         </Stage>
-      </HolokitProvider>
+      </AirHandsProvider>
     ))
     const parts = ref.current!.children[0]!.children
     push(...fists(0.05))
@@ -551,9 +551,9 @@ describe('recorded gestures', () => {
       return null
     }
     const { renderer, push } = await mount((s) => (
-      <HolokitProvider source={s} {...providerProps}>
+      <AirHandsProvider source={s} {...providerProps}>
         <Probe />
-      </HolokitProvider>
+      </AirHandsProvider>
     ))
     push(makeHand('fist'))
     push(makeHand('fist'))
@@ -569,9 +569,9 @@ describe('recorded gestures', () => {
       return null
     }
     const { renderer, push } = await mount((s) => (
-      <HolokitProvider source={s} {...providerProps}>
+      <AirHandsProvider source={s} {...providerProps}>
         <Probe />
-      </HolokitProvider>
+      </AirHandsProvider>
     ))
     let result: Promise<{ name: string; samples: number[][] }> | null = null
     await act(async () => {
@@ -599,9 +599,9 @@ describe('recorded gestures', () => {
       return null
     }
     const { renderer, push } = await mount((s) => (
-      <HolokitProvider source={s} {...providerProps}>
+      <AirHandsProvider source={s} {...providerProps}>
         <Probe />
-      </HolokitProvider>
+      </AirHandsProvider>
     ))
     const hold = (x: number, y: number, n: number) => {
       for (let i = 0; i < n; i++) push(makeHand('open', { dx: x, dy: y }))

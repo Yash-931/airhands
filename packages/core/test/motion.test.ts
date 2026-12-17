@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Holokit, StrokeTracker, buildMotionTemplate, motionConfidence, motionShape, shapeDistance, type MotionEvent, type Stroke, type SwipeEvent } from '../src'
+import { AirHands, StrokeTracker, buildMotionTemplate, motionConfidence, motionShape, shapeDistance, type MotionEvent, type Stroke, type SwipeEvent } from '../src'
 import { MockSource, makeFrame, makeHand } from '../src/testing'
 
 type P = [number, number]
@@ -25,7 +25,7 @@ const asShape = (path: P[]) => motionShape(path.map(([x, y]) => ({ x: x * (4 / 3
 
 async function setup(options: ConstructorParameters<typeof Object>[0] = {}) {
   const source = new MockSource()
-  const kit = await Holokit.start({ source, smoothing: false, presets: options as never })
+  const kit = await AirHands.start({ source, smoothing: false, presets: options as never })
   let t = 0
   let pos: P = [0, 0]
   const frame = (x: number, y: number, pose: Parameters<typeof makeHand>[0] = 'open') => {

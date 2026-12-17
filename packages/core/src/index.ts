@@ -1,4 +1,4 @@
-export { Holokit, type HolokitOptions, type HolokitEvent, type PresetOptions, type GestureOptions } from './holokit'
+export { AirHands, type AirHandsOptions, type AirHandsEvent, type PresetOptions, type GestureOptions } from './airhands'
 export type { Plugin } from './plugin'
 export { grabPlugin, type GrabOptions } from './interactions/grab'
 export type { Anchor } from './interactions/geometry'

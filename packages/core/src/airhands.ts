@@ -20,7 +20,7 @@ import type { Frame, Handedness, InputSource } from './types'
 import { createViewMapper, type ViewMapper, type ViewOptions } from './view'
 
 /** Everything `on('*')` can deliver. Gesture events have a `gesture` field; interactions have `type`. */
-export type HolokitEvent = GestureEvent | InteractionEvent | SwipeEvent | MotionEvent
+export type AirHandsEvent = GestureEvent | InteractionEvent | SwipeEvent | MotionEvent
 
 export interface PresetOptions {
   /** One-hand pinch-drag. `false` to leave it out. */
@@ -35,7 +35,7 @@ export interface PresetOptions {
   swipe?: false | SwipeOptions
 }
 
-export interface HolokitOptions {
+export interface AirHandsOptions {
   /** Provide your own source (mock, recording, ...). Overrides `video`/`camera`. */
   source?: InputSource
   /** Shortcut for `camera: { video }`. */
@@ -71,7 +71,7 @@ interface PluginEntry {
 }
 
 /** Entry point: wires an input source through smoothing into gestures and interactions. */
-export class Holokit {
+export class AirHands {
   readonly engine: GestureEngine
   private bus = new Emitter<unknown>()
   private frames = new Emitter<Frame>()
@@ -90,7 +90,7 @@ export class Holokit {
 
   private constructor(
     private source: InputSource,
-    options: HolokitOptions,
+    options: AirHandsOptions,
   ) {
     this.engine = new GestureEngine({ builtins: options.builtins, lostGraceMs: options.lostGraceMs })
     this.smoother = options.smoothing === false ? null : new HandSmoother(options.smoothing)
@@ -103,9 +103,9 @@ export class Holokit {
     )
   }
 
-  static async start(options: HolokitOptions = {}): Promise<Holokit> {
+  static async start(options: AirHandsOptions = {}): Promise<AirHands> {
     const source = options.source ?? new CameraSource({ ...options.camera, video: options.video ?? options.camera?.video })
-    const kit = new Holokit(source, options)
+    const kit = new AirHands(source, options)
 
     const presets = options.presets ?? true
     if (presets !== false) {
@@ -140,7 +140,7 @@ export class Holokit {
   on(event: `explode:${GesturePhase}`, cb: (e: ExplodeEvent) => void): () => void
   on(event: 'swipe' | `swipe:${SwipeDirection}`, cb: (e: SwipeEvent) => void): () => void
   on(event: 'motion' | `motion:${string}`, cb: (e: MotionEvent) => void): () => void
-  on(event: '*', cb: (e: HolokitEvent) => void): () => void
+  on(event: '*', cb: (e: AirHandsEvent) => void): () => void
   on(event: string, cb: (e: GestureEvent) => void): () => void
   on(event: string, cb: (e: never) => void): () => void {
     return this.bus.on(event, cb as (e: unknown) => void)

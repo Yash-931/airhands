@@ -1,7 +1,7 @@
 import { Box3, Raycaster, Vector2, Vector3, type Camera, type Mesh, type Object3D, type PerspectiveCamera } from 'three'
 import { Emitter } from '../emitter'
 import { createExplodedView, type ExplodedView, type ExplodeViewOptions } from './explode'
-import type { Holokit } from '../holokit'
+import type { AirHands } from '../airhands'
 import { pinchPoint } from '../interactions/geometry'
 import type { Vec2 } from '../interactions/types'
 import { depthFactor, moveObject, moveToDepth, rollObject, rotateObject, scaleObject, type DepthOptions } from './transforms'
@@ -170,7 +170,7 @@ const visible = (o: Object3D) => {
  *     stage.add(cube).add(sphere)
  *     stage.on('hover', ({ object }) => highlight(object))
  */
-export function createStage(kit: Holokit, options: StageOptions): Stage {
+export function createStage(kit: AirHands, options: StageOptions): Stage {
   const { camera, pickRadius = 0.03, hover = true, hoverIntervalMs = 33, boundsAbove = 100_000 } = options
   const defaults: Resolved = {
     translate: options.translate ?? true,

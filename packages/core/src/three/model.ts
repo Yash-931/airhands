@@ -42,7 +42,7 @@ export interface LoadModelOptions extends HologramOptions {
   center?: 'center' | 'bottom' | false
   /**
    * Use your own loader, e.g. a `GLTFLoader` with `DRACOLoader`, `KTX2Loader` or `MeshoptDecoder`
-   * attached for compressed models. (They are not bundled here, to keep holokit small.)
+   * attached for compressed models. (They are not bundled here, to keep airhands small.)
    */
   loader?: Pick<GLTFLoader, 'loadAsync' | 'parseAsync'>
   /** Base path for resolving external resources of a `.gltf` given as bytes (not needed for `.glb`). */
@@ -95,7 +95,7 @@ export async function loadModel(source: ModelSource, options: LoadModelOptions =
       gltf = await loader.parseAsync(await toArrayBuffer(source), options.resourcePath ?? '')
     }
   } catch (err) {
-    throw new Error(`holokit: could not load model: ${err instanceof Error ? err.message : String(err)}`)
+    throw new Error(`airhands: could not load model: ${err instanceof Error ? err.message : String(err)}`)
   }
 
   const root = new Group()
@@ -109,7 +109,7 @@ export async function loadModel(source: ModelSource, options: LoadModelOptions =
   const box = new Box3().setFromObject(holder, true)
   if (box.isEmpty()) {
     disposeObject(root)
-    throw new Error('holokit: the model has no geometry to show')
+    throw new Error('airhands: the model has no geometry to show')
   }
   const dims = box.getSize(new Vector3())
   const middle = box.getCenter(new Vector3())
@@ -122,7 +122,7 @@ export async function loadModel(source: ModelSource, options: LoadModelOptions =
   const stats = count(root)
   const warnings: string[] = []
   if (look === 'hologram') applyHologram(root, options, stats.triangles, warnings)
-  for (const w of warnings) console.warn(`holokit: ${w}`)
+  for (const w of warnings) console.warn(`airhands: ${w}`)
   root.updateMatrixWorld(true)
   const model: LoadedModel = {
     object: root,

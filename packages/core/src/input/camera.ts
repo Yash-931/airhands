@@ -52,7 +52,7 @@ const DEFAULT_MODEL =
 
 /**
  * Webcam hand tracking via MediaPipe HandLandmarker. The WASM runtime loads lazily
- * on start(), so importing holokit stays cheap and SSR-safe.
+ * on start(), so importing airhands stays cheap and SSR-safe.
  */
 type VideoWithFrameCallback = HTMLVideoElement & {
   requestVideoFrameCallback?: (cb: () => void) => number

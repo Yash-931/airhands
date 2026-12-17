@@ -3,16 +3,16 @@
   "compilerOptions": {
     "noEmit": true,
     "paths": {
-      "holokit": [
+      "airhands": [
         "../../packages/core/src/index.ts"
       ],
-      "holokit/three": [
+      "airhands/three": [
         "../../packages/core/src/three/index.ts"
       ],
-      "holokit/testing": [
+      "airhands/testing": [
         "../../packages/core/src/testing/index.ts"
       ],
-      "holokit/r3f": [
+      "airhands/r3f": [
         "../../packages/core/src/r3f/index.ts"
       ]
     },

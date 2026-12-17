@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Holokit, type Frame, type Hand, type Handedness } from '../src'
+import { AirHands, type Frame, type Hand, type Handedness } from '../src'
 import { HandednessStabilizer } from '../src/input/stabilize'
 import { MockSource, makeFrame, makeHand } from '../src/testing'
 
@@ -67,7 +67,7 @@ describe('HandednessStabilizer', () => {
 describe('kit uses it', () => {
   it('a one-frame label flip does not end a held gesture', async () => {
     const source = new MockSource()
-    const kit = await Holokit.start({ source, smoothing: false })
+    const kit = await AirHands.start({ source, smoothing: false })
     const ends: string[] = []
     kit.on('fist:end', () => ends.push('end'))
     let t = 0
@@ -77,7 +77,7 @@ describe('kit uses it', () => {
     for (let i = 0; i < 4; i++) push('Right')
     expect(ends).toEqual([])
 
-    const raw = await Holokit.start({ source: new MockSource(), smoothing: false, stabilizeHandedness: false })
+    const raw = await AirHands.start({ source: new MockSource(), smoothing: false, stabilizeHandedness: false })
     expect(raw).toBeTruthy()
   })
 })

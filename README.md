@@ -1,6 +1,6 @@
-# holokit
+# airhands
 
-Hand-gesture control for 3D scenes in a few lines of code. See [`packages/core/README.md`](packages/core/README.md) for the SDK docs and [`PLAN.md`](PLAN.md) for the design and status.
+Hand-gesture control for 3D scenes in a few lines of code. See [`packages/core/README.md`](packages/core/README.md) for the SDK docs.
 
 ```sh
 pnpm install
@@ -13,5 +13,5 @@ pnpm build                   # build the package into packages/core/dist
 
 | Path | What |
 | --- | --- |
-| `packages/core` | the `holokit` package: tracking, gestures, interactions, `holokit/three`, `holokit/r3f`, `holokit/testing` |
+| `packages/core` | the `airhands` package: tracking, gestures, interactions, `airhands/three`, `airhands/r3f`, `airhands/testing` |
 | `apps/demo` | demo app (aliases to the package source, so core edits show up live) |

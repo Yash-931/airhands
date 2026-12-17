@@ -1,7 +1,7 @@
 import { Box3, BoxGeometry, Group, InstancedMesh, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, ShaderMaterial, SphereGeometry, Vector3 } from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Holokit, pinchPoint } from '../src'
+import { AirHands, pinchPoint } from '../src'
 import { createStage, glow, loadModel } from '../src/three'
 import { MockSource, makeFrame, makeHand } from '../src/testing'
 import { makeGlb, makeGltfText } from './glb'
@@ -197,7 +197,7 @@ describe('loadModel: lifecycle and errors', () => {
   })
 
   it('rejects bad data with a clear message', async () => {
-    await expect(loadModel(new ArrayBuffer(8))).rejects.toThrow(/holokit: could not load model/)
+    await expect(loadModel(new ArrayBuffer(8))).rejects.toThrow(/airhands: could not load model/)
     await expect(loadModel(new Blob(['not a model']))).rejects.toThrow(/could not load model/)
   })
 
@@ -230,7 +230,7 @@ describe('loadModel: lifecycle and errors', () => {
 describe('a loaded model is interactive', () => {
   it('a Stage hit-tests the model and pinch-drag moves its wrapper', async () => {
     const source = new MockSource()
-    const kit = await Holokit.start({ source, smoothing: false })
+    const kit = await AirHands.start({ source, smoothing: false })
     const camera = new PerspectiveCamera(50, 1, 0.1, 100)
     camera.position.set(0, 0, 5)
     camera.updateMatrixWorld()

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { Holokit } from '../src'
+import { AirHands } from '../src'
 import { MockSource, makeFrame, makeHand } from '../src/testing'
 
-describe('Holokit end to end (mock source)', () => {
+describe('AirHands end to end (mock source)', () => {
   it('wires source -> smoothing -> gestures -> events', async () => {
     const source = new MockSource()
-    const kit = await Holokit.start({ source })
+    const kit = await AirHands.start({ source })
     const log: string[] = []
     kit.on('pinch:start', () => log.push('pinch'))
     kit.on('pinch:end', () => log.push('release'))
@@ -19,7 +19,7 @@ describe('Holokit end to end (mock source)', () => {
 
   it('supports custom gestures and disabling built-ins', async () => {
     const source = new MockSource()
-    const kit = await Holokit.start({ source, smoothing: false })
+    const kit = await AirHands.start({ source, smoothing: false })
     const log: string[] = []
     kit.gesture('always', () => 1)
     kit.disable('pinch')
@@ -31,7 +31,7 @@ describe('Holokit end to end (mock source)', () => {
 
   it('stop() ends active gestures and stops frames', async () => {
     const source = new MockSource()
-    const kit = await Holokit.start({ source })
+    const kit = await AirHands.start({ source })
     const log: string[] = []
     kit.on('pinch:end', () => log.push('end'))
     source.push(makeFrame(0, makeHand('pinch')))

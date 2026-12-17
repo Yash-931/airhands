@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Holokit, buildTemplate, rotatePlugin, capturePoses, extractPose, fromTemplate, poseDistance, templateSeparation, type Frame, type Hand } from '../src'
+import { AirHands, buildTemplate, rotatePlugin, capturePoses, extractPose, fromTemplate, poseDistance, templateSeparation, type Frame, type Hand } from '../src'
 import { MockSource, makeFrame, makeHand, type Pose } from '../src/testing'
 
 const ASPECT = 4 / 3
@@ -118,7 +118,7 @@ describe('templates', () => {
 describe('recording with a kit', () => {
   async function setup() {
     const source = new MockSource()
-    const kit = await Holokit.start({ source, smoothing: false })
+    const kit = await AirHands.start({ source, smoothing: false })
     let time = 0
     const feed = (ms: number, hand: () => Hand | null, step = 33) => {
       for (let i = 0; i < ms / step; i++) source.push(makeFrame((time += step), ...(hand() ? [hand()!] : [])))
@@ -186,7 +186,7 @@ describe('mapping a gesture to an interaction', () => {
 
   async function setup(presets: ConstructorParameters<typeof Object>[0] = {}) {
     const source = new MockSource()
-    const kit = await Holokit.start({ source, smoothing: false, presets: presets as never })
+    const kit = await AirHands.start({ source, smoothing: false, presets: presets as never })
     kit.gesture('peace', fromTemplate(peaceTemplate), { minHoldMs: 80 })
     let t = 0
     return { kit, push: (...h: Hand[]) => source.push(makeFrame((t += 40), ...h)) }

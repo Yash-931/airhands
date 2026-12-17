@@ -9,7 +9,7 @@ import {
   type StageObjectOptions,
   type StageOptions,
 } from '../three/stage'
-import { HolokitContext, useSyncViewportAspect } from './provider'
+import { AirHandsContext, useSyncViewportAspect } from './provider'
 
 const StageContext = createContext<StageApi | null>(null)
 
@@ -24,11 +24,11 @@ export interface StageProps extends Omit<StageOptions, 'camera'> {
 
 /**
  * Hit-testing for the <Interactive> objects inside it: a gesture acts on the object under the
- * hand and stays locked to it. Must be inside <Canvas> and <HolokitProvider>.
+ * hand and stays locked to it. Must be inside <Canvas> and <AirHandsProvider>.
  */
 export function Stage({ children, pickRadius, hover, hoverIntervalMs, boundsAbove, translate, rotate, scale, roll, minScale, maxScale, depth, inertia }: StageProps) {
-  const ctx = useContext(HolokitContext)
-  if (!ctx) throw new Error('holokit/r3f: <Stage> must be inside <HolokitProvider>.')
+  const ctx = useContext(AirHandsContext)
+  if (!ctx) throw new Error('airhands/r3f: <Stage> must be inside <AirHandsProvider>.')
   const camera = useThree((s) => s.camera)
   const [stage, setStage] = useState<StageApi | null>(null)
   const { kit } = ctx

@@ -1,7 +1,7 @@
-import { explodePlugin, grabPlugin, rotatePlugin, scalePlugin, type Anchor, type Holokit, type SwipeEvent } from 'holokit'
-import { createStage, glow, handOverlay } from 'holokit/three'
+import { explodePlugin, grabPlugin, rotatePlugin, scalePlugin, type Anchor, type AirHands, type SwipeEvent } from 'airhands'
+import { createStage, glow, handOverlay } from 'airhands/three'
 import { Box3, Vector3, type Object3D } from 'three'
-import { makeFrame, makeHand } from 'holokit/testing'
+import { makeFrame, makeHand } from 'airhands/testing'
 import { buildReactor } from './sample-reactor'
 import { mountRecorder } from './recorder-panel'
 import { $, createWorld, startKit } from './shell'
@@ -72,7 +72,7 @@ const log = (text: string) => {
 }
 
 /** Things a gesture can DO (fire once when it starts). */
-const EVENT_ACTIONS: Record<string, { label: string; hint?: string; run: (kit: Holokit, e?: unknown) => void }> = {
+const EVENT_ACTIONS: Record<string, { label: string; hint?: string; run: (kit: AirHands, e?: unknown) => void }> = {
   spin: {
     label: 'Spin',
     hint: 'swipe: speed sets the spin',
@@ -142,11 +142,11 @@ function reset() {
 }
 
 // ── mapping: action -> gesture ───────────────────────────────────────────────
-const MAP_STORE = 'holokit.lab.mapping'
+const MAP_STORE = 'airhands.lab.mapping'
 const BUILTINS = ['pinch', 'fist', 'open', 'point']
 const saved = (() => {
   try {
-    return JSON.parse(localStorage.getItem(MAP_STORE) ?? '{}') as Record<string, string>
+    return JSON.parse(localStorage.getItem(MAP_STORE) ?? localStorage.getItem('holokit.lab.mapping') ?? '{}') as Record<string, string>
   } catch {
     return {}
   }

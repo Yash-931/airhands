@@ -10,7 +10,7 @@ import {
   Color,
   type Camera,
 } from 'three'
-import type { Holokit } from '../holokit'
+import type { AirHands } from '../airhands'
 import { HAND_BONES, type Handedness } from '../types'
 import { screenToWorld } from './project'
 
@@ -43,7 +43,7 @@ interface HandViz {
  * A glowing 3D skeleton of the tracked hands, drawn at a fixed depth in front of the camera.
  * Handy as a "where is my hand" cursor in a holographic scene.
  */
-export function handOverlay(kit: Holokit, parent: { add(o: Group): unknown }, options: HandOverlayOptions): HandOverlay {
+export function handOverlay(kit: AirHands, parent: { add(o: Group): unknown }, options: HandOverlayOptions): HandOverlay {
   const { camera, depth = 3, color = 0x22d3ee, activeColor = 0xffffff, pointSize = 6 } = options
   const group = new Group()
   group.renderOrder = 999

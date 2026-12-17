@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { GestureOptions } from '../holokit'
+import type { GestureOptions } from '../airhands'
 import type { MotionTemplate } from '../gestures/motion'
 import { fromTemplate, type PoseTemplate } from '../gestures/pose'
 import type { RecordOptions } from '../gestures/record'
-import { useHolokit } from './provider'
+import { useAirHands } from './provider'
 
 /**
  * Teach the kit a recorded gesture for as long as the component is mounted. Listen to it with
  * `useGesture('peace:start', ...)`. Changing the template swaps it; `null` removes it.
  */
 export function useCustomGesture(template: PoseTemplate | null | undefined, options: GestureOptions = {}): void {
-  const kit = useHolokit()
+  const kit = useAirHands()
   const { enter, exit, minHoldMs } = options
   useEffect(() => {
     if (!kit || !template) return
@@ -24,7 +24,7 @@ export function useCustomGesture(template: PoseTemplate | null | undefined, opti
  * `null` removes it.
  */
 export function useCustomMotion(template: MotionTemplate | null | undefined, options: { enter?: number } = {}): void {
-  const kit = useHolokit()
+  const kit = useAirHands()
   const { enter } = options
   useEffect(() => {
     if (!kit || !template) return
@@ -45,7 +45,7 @@ export interface GestureRecorder {
 
 /** State and controls for recording custom gestures in a UI. */
 export function useGestureRecorder(): GestureRecorder {
-  const kit = useHolokit()
+  const kit = useAirHands()
   const [state, setState] = useState({ recording: false, progress: 0, waiting: false })
   const abort = useRef<AbortController | null>(null)
 
@@ -53,7 +53,7 @@ export function useGestureRecorder(): GestureRecorder {
 
   const record = useCallback<GestureRecorder['record']>(
     async (name, options = {}) => {
-      if (!kit) throw new Error('Holokit is not ready yet')
+      if (!kit) throw new Error('AirHands is not ready yet')
       abort.current?.abort()
       const controller = (abort.current = new AbortController())
       setState({ recording: true, progress: 0, waiting: true })

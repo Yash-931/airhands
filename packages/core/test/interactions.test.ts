@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { Holokit, type ExplodeEvent, type GrabEvent, type Plugin, type RotateEvent, type ScaleEvent } from '../src'
+import { AirHands, type ExplodeEvent, type GrabEvent, type Plugin, type RotateEvent, type ScaleEvent } from '../src'
 import { MockSource, makeFrame, makeHand } from '../src/testing'
 
-async function setup(options: Parameters<typeof Holokit.start>[0] = {}) {
+async function setup(options: Parameters<typeof AirHands.start>[0] = {}) {
   const source = new MockSource()
-  const kit = await Holokit.start({ source, smoothing: false, presets: { scale: { aspect: 1 }, rotate: { gain: 1 } }, ...options })
+  const kit = await AirHands.start({ source, smoothing: false, presets: { scale: { aspect: 1 }, rotate: { gain: 1 } }, ...options })
   const log: string[] = []
   kit.on('*', (e) => {
     if ('type' in e) log.push(`${e.type}:${e.phase}`)
@@ -209,9 +209,9 @@ describe('plugins and overrides', () => {
 })
 
 describe('explode (two fists pulled apart)', () => {
-  async function explodeKit(presets: Parameters<typeof Holokit.start>[0] extends infer O ? (O extends { presets?: infer P } ? P : never) : never = {}) {
+  async function explodeKit(presets: Parameters<typeof AirHands.start>[0] extends infer O ? (O extends { presets?: infer P } ? P : never) : never = {}) {
     const source = new MockSource()
-    const kit = await Holokit.start({
+    const kit = await AirHands.start({
       source,
       smoothing: false,
       presets: typeof presets === 'object' ? { rotate: { gain: 1 }, explode: { aspect: 1, range: 0.5 }, ...presets } : presets,
@@ -326,7 +326,7 @@ describe('explode (two fists pulled apart)', () => {
 describe('grab depth (hand size)', () => {
   it('reports how much closer or farther the hand got since the grab began, smoothed', async () => {
     const source = new MockSource()
-    const kit = await Holokit.start({ source, smoothing: false })
+    const kit = await AirHands.start({ source, smoothing: false })
     const depths: number[] = []
     kit.on('grab:update', (e) => depths.push(e.depth))
     let t = 0

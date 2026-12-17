@@ -1,5 +1,5 @@
-import { BUILTIN_GESTURES, CameraSource, HAND_BONES, Holokit, StrokeTracker, handSize, palmCenter, type Frame, type Hand, type Handedness, type InputSource, type Stroke } from 'holokit'
-import { MockSource, makeFrame, makeHand, type Pose } from 'holokit/testing'
+import { BUILTIN_GESTURES, CameraSource, HAND_BONES, AirHands, StrokeTracker, handSize, palmCenter, type Frame, type Hand, type Handedness, type InputSource, type Stroke } from 'airhands'
+import { MockSource, makeFrame, makeHand, type Pose } from 'airhands/testing'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const video = $<HTMLVideoElement>('video')
@@ -216,7 +216,7 @@ function analyze(sc: Scenario, probe: Probe, kitClassify: Record<string, (h: Han
 // ── app ──────────────────────────────────────────────────────────────────────
 type Result = ReturnType<typeof analyze> & { conditions: string[]; notes: string; at: string }
 const results: Result[] = []
-let kit: Holokit | null = null
+let kit: AirHands | null = null
 let running = false
 let currentProbe: Probe | null = null
 let cameraLabel = ''
@@ -304,7 +304,7 @@ async function run(sc: Scenario) {
 
 $('copy').addEventListener('click', async () => {
   const report = {
-    holokit: 'hardening report v1',
+    airhands: 'hardening report v1',
     environment: { userAgent: navigator.userAgent, camera: cameraLabel, image: size, devicePixelRatio: window.devicePixelRatio, screen: `${screen.width}x${screen.height}`, time: new Date().toISOString() },
     runs: results,
   }
@@ -326,7 +326,7 @@ async function start(source?: InputSource) {
     const camera = source ?? new CameraSource({ video, width: 1280, height: 720 })
     // The camera's own frames are tapped too, to measure what the tracker reports before we clean it up.
     camera.onFrame((f) => currentProbe?.raw.push(f))
-    kit = await Holokit.start({ source: camera })
+    kit = await AirHands.start({ source: camera })
   } catch (err) {
     $('status').classList.add('err')
     $('status').textContent = `Could not start: ${err instanceof Error ? err.message : String(err)}`

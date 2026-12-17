@@ -1,25 +1,25 @@
-# holokit
+# airhands
 
 Control 3D objects with your hands, in a few lines. Webcam hand tracking (MediaPipe) → stable gestures → ready-made interactions → your scene. Everything has a sensible default and everything can be overridden.
 
 ```ts
-import { Holokit } from 'holokit'
-import { control, createHologram, handOverlay } from 'holokit/three'
+import { AirHands } from 'airhands'
+import { control, createHologram, handOverlay } from 'airhands/three'
 
-const kit = await Holokit.start({ video: document.querySelector('video')! })
+const kit = await AirHands.start({ video: document.querySelector('video')! })
 
 control(kit, hologram, { camera })   // pinch-drag moves, fist-drag rotates, two-hand pinch scales + rolls
 handOverlay(kit, scene, { camera })  // glowing hand skeleton
 ```
 
-That's the whole integration. Hand tracking runs fully in the browser; video never leaves the page. Using React Three Fiber? See [React Three Fiber](#react-three-fiber-holokitr3f).
+That's the whole integration. Hand tracking runs fully in the browser; video never leaves the page. Using React Three Fiber? See [React Three Fiber](#react-three-fiber-airhandsr3f).
 
 ## Install
 
 ```sh
-npm install holokit
-npm install three        # only if you use holokit/three or holokit/r3f
-npm install react @react-three/fiber   # only if you use holokit/r3f
+npm install airhands
+npm install three        # only if you use airhands/three or airhands/r3f
+npm install react @react-three/fiber   # only if you use airhands/r3f
 ```
 
 Requires a browser with `getUserMedia` and WebGL, served over **HTTPS or `localhost`** (browsers block camera access otherwise). The MediaPipe WASM runtime and hand model (~10 MB) load from a CDN on first start; see [Self-hosting the model](#self-hosting-the-model).
@@ -53,9 +53,9 @@ kit.on('*', (e) => log(e))                 // every gesture and interaction even
 **2. Turn presets off, or tune them**
 
 ```ts
-await Holokit.start({ video, presets: false })                          // no built-in interactions
-await Holokit.start({ video, presets: { rotate: false } })              // everything but rotate
-await Holokit.start({ video, presets: { rotate: { gain: Math.PI } } })  // slower rotation
+await AirHands.start({ video, presets: false })                          // no built-in interactions
+await AirHands.start({ video, presets: { rotate: false } })              // everything but rotate
+await AirHands.start({ video, presets: { rotate: { gain: Math.PI } } })  // slower rotation
 
 kit.disable('grab')   // at runtime; also works on gestures: kit.disable('fist')
 kit.enable('grab')
@@ -77,7 +77,7 @@ Every preset takes the gesture that triggers it (a built-in or a recorded one) a
 ```ts
 kit.gesture('peace', fromTemplate(template))            // your recorded pose
 
-await Holokit.start({ video, presets: {
+await AirHands.start({ video, presets: {
   rotate: { gesture: 'peace', anchor: 'palm' },         // rotate with a peace sign instead of a fist
   grab:   { gesture: 'point', anchor: 'index' },        // drag with a pointing finger, following the fingertip
   scale:  { gesture: 'open' },                          // two open hands scale
@@ -104,7 +104,7 @@ kit.use({
 
 A plugin with the same name as a preset replaces it. Don't name custom gestures or plugins `grab`, `rotate`, `scale`, `explode` or `swipe`.
 
-## three.js adapter (`holokit/three`)
+## three.js adapter (`airhands/three`)
 
 | | |
 | --- | --- |
@@ -121,7 +121,7 @@ A plugin with the same name as a preset replaces it. Don't name custom gestures 
 ### Multiple objects (hit-testing)
 
 ```ts
-import { createStage, glow } from 'holokit/three'
+import { createStage, glow } from 'airhands/three'
 
 const stage = createStage(kit, { camera })
 stage.add(cube).add(sphere, { rotate: false })        // per-object options
@@ -151,7 +151,7 @@ control(kit, mesh, { camera, depth: true })                     // single object
 <Interactive gestures={{ depth: true }}>…</Interactive>         // R3F
 ```
 
-Hand toward the camera brings the object closer (it grows), hand back sends it away; it stays under your hand on screen. Options: `gain` (default 1: the object's distance changes as the hand's apparent size does), `deadZone` (0.1: ignore changes under 10%, since hands drift and tilt while dragging), `minFactor` / `maxFactor` (0.25 / 4: how much closer or farther than where it started), `invert`. Off by default. Without a stage, `grab:update` carries `depth` (size ratio since the grab began, smoothed) and `depthDelta` for your own use; `depthFactor` and `moveToDepth` are exported from `holokit/three`. A part pulled out of an exploded model gets the same behaviour.
+Hand toward the camera brings the object closer (it grows), hand back sends it away; it stays under your hand on screen. Options: `gain` (default 1: the object's distance changes as the hand's apparent size does), `deadZone` (0.1: ignore changes under 10%, since hands drift and tilt while dragging), `minFactor` / `maxFactor` (0.25 / 4: how much closer or farther than where it started), `invert`. Off by default. Without a stage, `grab:update` carries `depth` (size ratio since the grab began, smoothed) and `depthDelta` for your own use; `depthFactor` and `moveToDepth` are exported from `airhands/three`. A part pulled out of an exploded model gets the same behaviour.
 
 Limits: apparent hand size also changes when you tilt or turn your hand, so a very twisting drag can nudge depth (the dead zone absorbs most of it). It is relative to the grab start, not an absolute distance.
 
@@ -184,18 +184,18 @@ The throw speed is how the object moved over the last `sampleMs` (default 120) b
 
 Hand coordinates map onto the **entire viewport**. Pass `presets: { scale: { aspect: () => camera.aspect } }` so two-hand roll/scale are geometrically correct. `control` assumes an unrotated parent chain.
 
-Using another renderer? `holokit` core has no three.js dependency: the events carry normalized deltas you can apply to anything (DOM, canvas, Babylon).
+Using another renderer? `airhands` core has no three.js dependency: the events carry normalized deltas you can apply to anything (DOM, canvas, Babylon).
 
-## React Three Fiber (`holokit/r3f`)
+## React Three Fiber (`airhands/r3f`)
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
-import { HolokitProvider, Stage, Interactive, Hologram, HandOverlay, useGesture } from 'holokit/r3f'
+import { AirHandsProvider, Stage, Interactive, Hologram, HandOverlay, useGesture } from 'airhands/r3f'
 
 function App() {
   const video = useRef<HTMLVideoElement>(null)
   return (
-    <HolokitProvider video={video}>            {/* outside <Canvas>: starts the camera */}
+    <AirHandsProvider video={video}>            {/* outside <Canvas>: starts the camera */}
       <Canvas camera={{ position: [0, 0, 5], fov: 50 }}>
         <Stage>                                {/* hit-testing for everything inside */}
           <Interactive position={[-1.5, 0, 0]} glow>
@@ -208,7 +208,7 @@ function App() {
         <HandOverlay />
       </Canvas>
       <video ref={video} hidden />
-    </HolokitProvider>
+    </AirHandsProvider>
   )
 }
 
@@ -217,8 +217,8 @@ useGesture('fist:start', () => reset())        // any component under the provid
 
 | | |
 | --- | --- |
-| `<HolokitProvider video source enabled onReady onError {...options}>` | Starts tracking and shares it. Takes every `Holokit.start` option (`presets`, `smoothing`, `camera`...). Put it **outside** `<Canvas>`. `enabled={false}` waits (e.g. for a Start button, so the camera prompt is user-initiated). Options are read when tracking starts; change `key` or toggle `enabled` to apply new ones. |
-| `useHolokit()` / `useHolokitStatus()` | The `Holokit` instance (`null` while starting) / `{ status: 'idle' \| 'starting' \| 'ready' \| 'error', error }` for loading and permission UI. |
+| `<AirHandsProvider video source enabled onReady onError {...options}>` | Starts tracking and shares it. Takes every `AirHands.start` option (`presets`, `smoothing`, `camera`...). Put it **outside** `<Canvas>`. `enabled={false}` waits (e.g. for a Start button, so the camera prompt is user-initiated). Options are read when tracking starts; change `key` or toggle `enabled` to apply new ones. |
+| `useAirHands()` / `useAirHandsStatus()` | The `AirHands` instance (`null` while starting) / `{ status: 'idle' \| 'starting' \| 'ready' \| 'error', error }` for loading and permission UI. |
 | `useGesture(event, cb)` | Subscribe to any gesture or interaction event (`'pinch:start'`, `'grab:update'`, `'*'`). Typed like `kit.on`; `cb` may close over fresh state. |
 | `<Stage {...StageOptions}>` | Inside `<Canvas>`. Creates the hit-testing stage (`pickRadius`, `hover`, default `minScale`/`maxScale`...). Also keeps two-hand scale/roll aware of the viewport aspect ratio, so you don't pass `aspect`. |
 | `<Interactive glow gestures onHoverChange onSelect onRelease {...groupProps}>` | A `<group>` that responds to gestures under the hand. `gestures` takes the per-object options (`{ translate, rotate, scale, roll, minScale, maxScale }`); it is one prop because `scale` already means the group's scale. `glow` brightens `<Hologram>`s on hover/held. The ref is the group. |
@@ -226,7 +226,7 @@ useGesture('fist:start', () => reset())        // any component under the provid
 | `<Model src look size ... onLoad onError>` / `useModel(src, options)` | Load and render a glTF/GLB (File, Blob, URL, bytes); frees it on unmount or when `src` changes. Group props (`position`...) apply. |
 | `<AdaptiveQuality min max targetFps />` | Adaptive Canvas resolution, inside `<Canvas>`. |
 | `<HandOverlay depth color>` | Glowing 3D hands. |
-| `<VideoBackground video fit mirror>` | The webcam as the scene backdrop (inside `<Canvas>`). Pair with `<HolokitProvider view={{ fit: 'cover' }}>`; changing the provider's `view` updates tracking live. |
+| `<VideoBackground video fit mirror>` | The webcam as the scene backdrop (inside `<Canvas>`). Pair with `<AirHandsProvider view={{ fit: 'cover' }}>`; changing the provider's `view` updates tracking live. |
 | `useStage()` | The underlying `Stage` (`hovered`, `selected`, `on(...)`), for custom behavior. |
 
 Works under `<React.StrictMode>`: the camera is opened once. `onHoverChange` follows `stage.hovered`: hover only applies while nothing is held, so it ends when a gesture grabs the object and returns on release if the hand is still over it.
@@ -236,7 +236,7 @@ Works under `<React.StrictMode>`: the camera is opened once. `onHoverChange` fol
 Teach the kit a hand pose by showing it. No landmark math.
 
 ```ts
-import { fromTemplate } from 'holokit'
+import { fromTemplate } from 'airhands'
 
 const template = await kit.record('peace')       // hold the pose and wobble it slightly for ~1.5 s
 localStorage.setItem('peace', JSON.stringify(template))  // plain JSON: save it anywhere
@@ -262,7 +262,7 @@ Poses are a hand shape; motions are a hand *moving*.
 
 ```ts
 kit.on('swipe:right', (e) => nextSlide())   // e.speed, e.distance, e.handedness
-await Holokit.start({ video, presets: { swipe: { minSpeed: 2, minDistance: 0.5 } } })   // tune, or `swipe: false`
+await AirHands.start({ video, presets: { swipe: { minSpeed: 2, minDistance: 0.5 } } })   // tune, or `swipe: false`
 ```
 
 Directions are as the user sees them. A hand that is pinching or making a fist is dragging, not swiping (`ignoreWhile`). After a swipe the same hand is quiet for `cooldownMs` (600), so bringing your hand back doesn't fire the opposite swipe. Distances are in image heights and speeds in image heights per second. `e.speed` lets you scale a reaction to how hard the swipe was (the gesture lab spins the model faster for a faster swipe). To act on what a swipe went through, wherever it started: `stage.pickAlong(e.path)` returns the objects along the swipe's path (most-touched first), and `stage.pickAt({ x, y })` the object under one point. `e.from`, `e.to` and `e.path` are in viewport space.
@@ -318,7 +318,7 @@ Drop it near its place (within `snap` of the model's size, default 0.12) or onto
 ## Your own 3D models (glTF / GLB)
 
 ```ts
-import { loadModel, createStage, glow } from 'holokit/three'
+import { loadModel, createStage, glow } from 'airhands/three'
 
 const model = await loadModel(file, { look: 'hologram' })   // File, Blob, URL string, ArrayBuffer or typed array
 scene.add(model.object)
@@ -334,8 +334,8 @@ stage.add(model.object)                                      // pinch / fist / t
 - **Any model lands at a usable size.** It is centered and scaled so its largest dimension is `size` world units (default 1.5), inside an inner node, so `model.object` itself starts with an identity transform and is yours to move. `center: 'bottom'` rests it on y = 0; `size: false` / `center: false` keep the authored values.
 - **`look`:** `'original'` keeps the model's materials (give the scene lights or an environment map, or PBR materials render dark). `'hologram'` re-skins every static mesh with one shared hologram material plus edge lines (`color`, `edges`, `edgeAngle`, `edgeOpacity`), so `glow(model.object, 0..1)` lights the whole model. Skinned and instanced meshes keep their original material (the hologram shader would freeze them in their bind pose); you get a `warnings` entry and a `console.warn`.
 - **Result:** `{ object, gltf, animations, bounds, stats: { meshes, triangles }, warnings, dispose() }`. Drive `animations` with your own `THREE.AnimationMixer`. Call `dispose()` when you remove the model (`<Model>` does it for you).
-- **Compressed models** (Draco, KTX2, Meshopt): build your own `GLTFLoader` with the decoders attached and pass it as `loader`. They are not bundled, to keep holokit small. `onProgress` and `signal` (AbortSignal) are supported for URLs.
-- **What holokit does not do:** file pickers, upload or hosting. Give it a `File` from `<input type="file">` or a drop event, or any URL you serve.
+- **Compressed models** (Draco, KTX2, Meshopt): build your own `GLTFLoader` with the decoders attached and pass it as `loader`. They are not bundled, to keep airhands small. `onProgress` and `signal` (AbortSignal) are supported for URLs.
+- **What airhands does not do:** file pickers, upload or hosting. Give it a `File` from `<input type="file">` or a drop event, or any URL you serve.
 - **`.gltf` with external files** (separate `.bin` / textures) can only load from a URL, since a lone `File` can't resolve its siblings; prefer a single `.glb`.
 - **Hit-testing** is per triangle up to 100,000 triangles per object, then per mesh bounding box (see [Performance](#performance)); check `model.stats.triangles`. For exact picking on very heavy meshes, accelerate raycasting with [`three-mesh-bvh`](https://github.com/gkjohnson/three-mesh-bvh).
 
@@ -353,7 +353,7 @@ Holographic scenes are mostly **GPU-bound**: the hologram look is transparent an
 
 ### Removing objects with a gesture
 
-holokit gives you the events; you decide the gesture. A reliable one is dragging the object onto a "bin":
+airhands gives you the events; you decide the gesture. A reliable one is dragging the object onto a "bin":
 
 ```ts
 let overBin = false
@@ -372,10 +372,10 @@ In R3F, render the object conditionally (`models.filter(...)`); `<Model>` frees 
 ### Choosing the camera
 
 ```ts
-import { listCameras } from 'holokit'
+import { listCameras } from 'airhands'
 
 const cams = await listCameras()      // [{ deviceId, label }]; labels are blank until camera permission was granted once
-await Holokit.start({
+await AirHands.start({
   video,
   camera: { deviceId: cams[1]?.deviceId, width: 1280, height: 720, frameRate: 30 },   // or facingMode: 'environment'
 })
@@ -386,14 +386,14 @@ await Holokit.start({
 ### AR: your camera as the backdrop
 
 ```ts
-const kit = await Holokit.start({ video, camera: { width: 1280, height: 720 }, view: { fit: 'cover' } })
-const bg = videoBackground(scene, video)       // from 'holokit/three'; bg.dispose() to remove
+const kit = await AirHands.start({ video, camera: { width: 1280, height: 720 }, view: { fit: 'cover' } })
+const bg = videoBackground(scene, video)       // from 'airhands/three'; bg.dispose() to remove
 ```
 
 ```tsx
-<HolokitProvider video={video} view={{ fit: 'cover' }}>
+<AirHandsProvider video={video} view={{ fit: 'cover' }}>
   <Canvas><VideoBackground video={video} /> ...</Canvas>
-</HolokitProvider>
+</AirHandsProvider>
 ```
 
 A `cover`-fit video in a wide window is cropped, so hand positions must go through the same crop or hands and objects drift apart. `view: { fit: 'cover' }` does exactly that, and `videoBackground` uses the matching texture crop (a test checks the two agree across aspect ratios). `videoBackground` follows resizes on its own; it mirrors the video by default to match the mirrored hand coordinates. Prefer plain CSS? Put a mirrored `<video style="object-fit: cover; transform: scaleX(-1)">` behind a transparent canvas (`alpha: true`): `fit: 'cover'` is the same mapping.
@@ -417,18 +417,18 @@ kit.setView({ zone: 0.6 })                // change at runtime; kit.view reads i
 ## Testing without a camera
 
 ```ts
-import { Holokit } from 'holokit'
-import { MockSource, makeFrame, makeHand } from 'holokit/testing'
+import { AirHands } from 'airhands'
+import { MockSource, makeFrame, makeHand } from 'airhands/testing'
 
 const source = new MockSource()
-const kit = await Holokit.start({ source, smoothing: false })
+const kit = await AirHands.start({ source, smoothing: false })
 source.push(makeFrame(0, makeHand('pinch')))     // poses: open | fist | pinch | point
 ```
 
 ## Options
 
 ```ts
-Holokit.start({
+AirHands.start({
   video,                                  // <video> to attach the webcam to (optional)
   camera: { deviceId, facingMode, width, height, frameRate, mirror: true, numHands: 2, wasmPath, modelPath, minConfidence: 0.5 },
   view: { fit, aspect, zone },            // see "Camera, video background and reach" (default: image stretched over the viewport)
@@ -454,11 +454,11 @@ Hand trackers sometimes call one hand "Left" for a frame and "Right" the next, o
 
 ## Known limits
 
-- Tracks at most one hand per label: two detections with the same handedness collapse into one.
+- Tracks at most two hands, one per label (Left/Right). If the tracker names both hands the same, they are told apart by side (see *Steady hand labels*); a third hand is ignored.
 - An "OK sign" pinch can also register partly as `open`; disambiguate in your handler or redefine a gesture.
 - Gesture thresholds are tuned for a front webcam at arm's length at 4:3; use `camera: { minConfidence }` and `kit.gesture(...)` to adapt.
 - Hit-testing raycasts against meshes only (not lines or points), and uses the camera you pass in; it assumes the scene is rendered full-viewport.
-- Not yet: a gesture recorder for custom poses (planned), and grabbing a single part out of an exploded model (planned).
+- Early software (0.x): the API may still change. Swipe, motion, push/pull and throw defaults were tuned on one webcam; expect to adjust them (every one is an option). Not yet: WebXR / headsets, finger-level motion gestures, and depth from anything but apparent hand size.
 
 ## License
 

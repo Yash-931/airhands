@@ -1,8 +1,8 @@
-import { BUILTIN_GESTURES, buildTemplate, fromTemplate, templateSeparation, type Holokit, type MotionTemplate, type PoseTemplate } from 'holokit'
+import { BUILTIN_GESTURES, buildTemplate, fromTemplate, templateSeparation, type AirHands, type MotionTemplate, type PoseTemplate } from 'airhands'
 
 /** Where recorded gestures are kept, shared by every example page on this origin. */
-export const GESTURE_STORE = 'holokit.diagnostics.gestures'
-export const MOTION_STORE = 'holokit.diagnostics.motions'
+export const GESTURE_STORE = 'airhands.diagnostics.gestures'
+export const MOTION_STORE = 'airhands.diagnostics.motions'
 
 export interface RecorderPanel {
   readonly templates: ReadonlyMap<string, PoseTemplate>
@@ -33,7 +33,7 @@ const STYLE = `
  * optionally add "not this" poses, copy/paste as JSON. Gestures are installed in the kit and kept
  * in localStorage so other pages pick them up.
  */
-export function mountRecorder(kit: Holokit, root: HTMLElement, onChange: (templates: PoseTemplate[], motions: MotionTemplate[]) => void = () => {}): RecorderPanel {
+export function mountRecorder(kit: AirHands, root: HTMLElement, onChange: (templates: PoseTemplate[], motions: MotionTemplate[]) => void = () => {}): RecorderPanel {
   if (!document.getElementById('rp-style')) {
     const style = document.createElement('style')
     style.id = 'rp-style'
@@ -99,7 +99,7 @@ export function mountRecorder(kit: Holokit, root: HTMLElement, onChange: (templa
   }
 
   try {
-    for (const t of JSON.parse(localStorage.getItem(GESTURE_STORE) ?? '[]') as PoseTemplate[]) {
+    for (const t of JSON.parse(localStorage.getItem(GESTURE_STORE) ?? localStorage.getItem('holokit.diagnostics.gestures') ?? '[]') as PoseTemplate[]) {
       templates.set(t.name, t)
       kit.gesture(t.name, fromTemplate(t), { minHoldMs: 80 })
     }
@@ -107,7 +107,7 @@ export function mountRecorder(kit: Holokit, root: HTMLElement, onChange: (templa
     /* ignore a corrupt store */
   }
   try {
-    for (const t of JSON.parse(localStorage.getItem(MOTION_STORE) ?? '[]') as MotionTemplate[]) {
+    for (const t of JSON.parse(localStorage.getItem(MOTION_STORE) ?? localStorage.getItem('holokit.diagnostics.motions') ?? '[]') as MotionTemplate[]) {
       motions.set(t.name, t)
       kit.motion(t.name, t)
     }

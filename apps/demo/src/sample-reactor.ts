@@ -1,4 +1,4 @@
-import { createHologram } from 'holokit/three'
+import { createHologram } from 'airhands/three'
 import { BoxGeometry, CylinderGeometry, Group, SphereGeometry, TorusGeometry } from 'three'
 
 /** A small multi-part assembly (twelve separate parts), so the exploded view has something to take apart. */

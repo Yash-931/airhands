@@ -1,6 +1,6 @@
-import { Holokit, type InputSource } from 'holokit'
-import { adaptivePixelRatio } from 'holokit/three'
-import { MockSource } from 'holokit/testing'
+import { AirHands, type InputSource } from 'airhands'
+import { adaptivePixelRatio } from 'airhands/three'
+import { MockSource } from 'airhands/testing'
 import { AmbientLight, Color, DirectionalLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
 import './example.css'
 
@@ -43,7 +43,7 @@ export function createWorld({ cameraZ = 5, background = 0x02050a } = {}) {
  * Handles the start overlay (camera or synthetic hand) and resolves with the running kit.
  * `mock` is called with the synthetic source so an example can script a hand for camera-less runs.
  */
-export function startKit(camera: PerspectiveCamera, mock?: (source: MockSource) => void): Promise<Holokit> {
+export function startKit(camera: PerspectiveCamera, mock?: (source: MockSource) => void): Promise<AirHands> {
   const cam = $<HTMLVideoElement>('cam')
   const status = $('status')
   const lowCam = new URLSearchParams(location.search).get('cam') === '480'
@@ -54,7 +54,7 @@ export function startKit(camera: PerspectiveCamera, mock?: (source: MockSource) 
       status.classList.remove('err')
       status.textContent = source ? 'Starting…' : 'Loading model and requesting camera…'
       try {
-        const kit = await Holokit.start({
+        const kit = await AirHands.start({
           ...(source ? { source } : { video: cam, camera: lowCam ? { width: 640, height: 480 } : { width: 1280, height: 720 } }),
           view: { aspect: () => camera.aspect },
         })
@@ -75,10 +75,10 @@ export function startKit(camera: PerspectiveCamera, mock?: (source: MockSource) 
   })
 }
 
-/** Gestures recorded on the diagnostics page (see `holokit.diagnostics.gestures`), by name. */
-export function savedGestures(): import('holokit').PoseTemplate[] {
+/** Gestures recorded on the diagnostics page (see `airhands.diagnostics.gestures`), by name. */
+export function savedGestures(): import('airhands').PoseTemplate[] {
   try {
-    return JSON.parse(localStorage.getItem('holokit.diagnostics.gestures') ?? '[]')
+    return JSON.parse(localStorage.getItem('airhands.diagnostics.gestures') ?? localStorage.getItem('holokit.diagnostics.gestures') ?? '[]')
   } catch {
     return []
   }

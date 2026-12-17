@@ -1,5 +1,5 @@
-import { createStage, glow, handOverlay, loadModel, type ExplodeViewOptions, type LoadedModel } from 'holokit/three'
-import { makeFrame, makeHand } from 'holokit/testing'
+import { createStage, glow, handOverlay, loadModel, type ExplodeViewOptions, type LoadedModel } from 'airhands/three'
+import { makeFrame, makeHand } from 'airhands/testing'
 import { GridHelper, type Object3D } from 'three'
 import { buildReactor } from './sample-reactor'
 import { $, createWorld, startKit } from './shell'

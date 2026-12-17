@@ -1,5 +1,5 @@
 import { Vector3, type Camera, type Object3D } from 'three'
-import type { Holokit } from '../holokit'
+import type { AirHands } from '../airhands'
 import { depthFactor, moveObject, moveToDepth, rollObject, rotateObject, scaleObject, type DepthOptions } from './transforms'
 import { depthOf } from './project'
 import { Momentum, resolveInertia, type InertiaOptions } from './momentum'
@@ -40,10 +40,10 @@ export interface Control {
  * hands are. For several objects where gestures should affect the one under the hand, use
  * `createStage`. Rotation uses world axes, so the parent chain is assumed unrotated.
  *
- *     const kit = await Holokit.start({ video })
+ *     const kit = await AirHands.start({ video })
  *     control(kit, mesh, { camera })
  */
-export function control(kit: Holokit, object: Object3D, options: ControlOptions): Control {
+export function control(kit: AirHands, object: Object3D, options: ControlOptions): Control {
   const { camera, translate = true, rotate = true, scale = true, roll = true, minScale = 0.1, maxScale = 10, depth = false } = options
   const depthOptions: DepthOptions | null = depth ? (depth === true ? {} : depth) : null
   let startDepth = 1

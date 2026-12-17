@@ -1,6 +1,6 @@
 import { BoxGeometry, Color, Group, Object3D, PerspectiveCamera, Points, Scene, ShaderMaterial, Vector3, type BufferAttribute } from 'three'
 import { describe, expect, it } from 'vitest'
-import { Holokit, createViewMapper } from '../src'
+import { AirHands, createViewMapper } from '../src'
 import { control, createHologram, depthOf, handOverlay, hologramMaterial, screenToWorld, videoBackground } from '../src/three'
 import { MockSource, makeFrame, makeHand } from '../src/testing'
 
@@ -12,7 +12,7 @@ const HALF = 5 * Math.tan((25 * Math.PI) / 180)
 
 async function setup() {
   const source = new MockSource()
-  const kit = await Holokit.start({
+  const kit = await AirHands.start({
     source,
     smoothing: false,
     presets: { rotate: { gain: 1 }, scale: { aspect: 1 } },

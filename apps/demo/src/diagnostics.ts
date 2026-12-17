@@ -1,6 +1,6 @@
-import { BUILTIN_GESTURES, Holokit, LM, fromTemplate, type Frame, type GestureDefinition, type InputSource } from 'holokit'
+import { BUILTIN_GESTURES, AirHands, LM, fromTemplate, type Frame, type GestureDefinition, type InputSource } from 'airhands'
 import { mountRecorder } from './recorder-panel'
-import { MockSource, makeFrame, makeHand, type Pose } from 'holokit/testing'
+import { MockSource, makeFrame, makeHand, type Pose } from 'airhands/testing'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const video = $<HTMLVideoElement>('video')
@@ -21,7 +21,7 @@ const BONES: [number, number][] = [
 ]
 const TIPS: number[] = [LM.THUMB_TIP, LM.INDEX_TIP, LM.MIDDLE_TIP, LM.RING_TIP, LM.PINKY_TIP]
 
-let kit: Holokit | null = null
+let kit: AirHands | null = null
 const defs: GestureDefinition[] = BUILTIN_GESTURES.map((d) => ({ ...d, enter: d.enter ?? 0.7, exit: d.exit ?? 0.45 }))
 let lastFrameAt = 0
 let fps = 0
@@ -101,7 +101,7 @@ function log(text: string, cls = '') {
 }
 
 /** A CSS 3D cube driven by the built-in grab / rotate / scale interactions. */
-function wireObject(k: Holokit) {
+function wireObject(k: AirHands) {
   const obj = $('obj')
   const stage = obj.closest('.stage') as HTMLElement
   const initial = { x: 0, y: 0, yaw: -0.5, pitch: 0.4, roll: 0, scale: 1 }
@@ -151,7 +151,7 @@ async function begin(source: InputSource | undefined) {
   statusEl.classList.remove('err')
   statusEl.textContent = source ? 'Starting…' : 'Loading model and requesting camera…'
   try {
-    kit = await Holokit.start(source ? { source } : { video })
+    kit = await AirHands.start(source ? { source } : { video })
   } catch (err) {
     statusEl.classList.add('err')
     statusEl.textContent = `Could not start: ${err instanceof Error ? err.message : String(err)}`

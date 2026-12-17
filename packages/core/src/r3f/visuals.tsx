@@ -5,14 +5,14 @@ import { createHologram, type HologramOptions } from '../three/hologram'
 import { handOverlay, type HandOverlayOptions } from '../three/overlay'
 import { createQualityController, type QualityOptions } from '../three/quality'
 import { videoBackground, type VideoBackgroundOptions } from '../three/video-background'
-import { HolokitContext, useSyncViewportAspect } from './provider'
+import { AirHandsContext, useSyncViewportAspect } from './provider'
 
 export type HandOverlayProps = Omit<HandOverlayOptions, 'camera'>
 
 /** A glowing 3D skeleton of the tracked hands. Place inside <Canvas>. */
 export function HandOverlay({ depth, color, activeColor, pointSize }: HandOverlayProps) {
-  const ctx = useContext(HolokitContext)
-  if (!ctx) throw new Error('holokit/r3f: <HandOverlay> must be inside <HolokitProvider>.')
+  const ctx = useContext(AirHandsContext)
+  if (!ctx) throw new Error('airhands/r3f: <HandOverlay> must be inside <AirHandsProvider>.')
   const camera = useThree((s) => s.camera)
   const scene = useThree((s) => s.scene)
   const { kit } = ctx
@@ -58,17 +58,17 @@ export const Hologram = forwardRef<Group, HologramProps>(function Hologram({ geo
 })
 
 export interface VideoBackgroundProps extends VideoBackgroundOptions {
-  /** The same <video> you gave <HolokitProvider> (ref or element). */
+  /** The same <video> you gave <AirHandsProvider> (ref or element). */
   video: RefObject<HTMLVideoElement | null> | HTMLVideoElement | null
 }
 
 /**
- * Shows the webcam video behind your 3D scene. Pair with `<HolokitProvider view={{ fit: 'cover' }}>`
+ * Shows the webcam video behind your 3D scene. Pair with `<AirHandsProvider view={{ fit: 'cover' }}>`
  * so hands line up with the video. Place inside <Canvas>.
  *
- *     <HolokitProvider video={ref} view={{ fit: 'cover' }}>
+ *     <AirHandsProvider video={ref} view={{ fit: 'cover' }}>
  *       <Canvas><VideoBackground video={ref} />...</Canvas>
- *     </HolokitProvider>
+ *     </AirHandsProvider>
  */
 export function VideoBackground({ video, fit, mirror }: VideoBackgroundProps) {
   const scene = useThree((s) => s.scene)

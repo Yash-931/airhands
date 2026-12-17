@@ -1,10 +1,10 @@
 export {
-  HolokitProvider,
-  useHolokit,
-  useHolokitStatus,
+  AirHandsProvider,
+  useAirHands,
+  useAirHandsStatus,
   useGesture,
-  type HolokitProviderProps,
-  type HolokitStatus,
+  type AirHandsProviderProps,
+  type AirHandsStatus,
 } from './provider'
 export { Stage, Interactive, useStage, type StageProps, type InteractiveProps } from './stage'
 export { AdaptiveQuality, HandOverlay, Hologram, VideoBackground, type HandOverlayProps, type HologramProps, type VideoBackgroundProps } from './visuals'
