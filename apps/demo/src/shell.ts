@@ -2,7 +2,6 @@ import { AirHands, type InputSource } from 'airhands'
 import { adaptivePixelRatio } from 'airhands/three'
 import { MockSource } from 'airhands/testing'
 import { AmbientLight, Color, DirectionalLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
-import './example.css'
 
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 

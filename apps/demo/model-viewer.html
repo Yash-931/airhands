@@ -4,6 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>airhands · model viewer</title>
+    <!-- In the <head> so the page is styled before any script has loaded (importing it from JS shows unstyled HTML first). -->
+    <link rel="stylesheet" href="/src/example.css" />
   </head>
   <body>
     <canvas id="gl"></canvas>

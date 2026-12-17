@@ -4,6 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>airhands · gesture lab</title>
+    <!-- In the <head> so the page is styled before any script has loaded (importing it from JS shows unstyled HTML first). -->
+    <link rel="stylesheet" href="/src/example.css" />
     <style>
       .map { display: grid; grid-template-columns: 1fr 120px; gap: 6px 8px; align-items: center; }
       .map .what { color: #cbd5e1; } .map .what small { display: block; color: var(--dim); font-size: 10px; }
