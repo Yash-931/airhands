@@ -241,6 +241,7 @@ mountRecorder(kit, $('recorder'), (templates, motions) => {
     if (![...chips.children].some((c) => c.textContent === n)) {
       const el = document.createElement('span')
       el.className = 'chip'
+      el.dataset.g = n
       el.textContent = n
       chips.append(el)
     }

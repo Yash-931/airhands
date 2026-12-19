@@ -260,6 +260,7 @@ async function begin(source?: InputSource) {
   for (const name of ['pinch', 'fist', 'open', 'point']) {
     const el = document.createElement('span')
     el.className = 'chip'
+    el.dataset.g = name
     el.textContent = name
     chipsEl.append(el)
     chips.set(name, el)

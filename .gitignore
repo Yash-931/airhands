@@ -11,3 +11,5 @@ coverage
 PLAN.md
 glbs/
 analysis/
+.agents
+.claude

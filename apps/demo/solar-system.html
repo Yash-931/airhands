@@ -13,31 +13,44 @@
     <div class="label" id="tag" hidden></div>
 
     <div class="hud">
-      <h1>SOLAR SYSTEM<small>an airhands example · <a class="back" href="gallery.html">← all examples</a></small></h1>
-      <div class="panel">
+      <header class="top">
+        <a class="back" href="gallery.html">airhands examples</a>
+        <h1>Solar system</h1>
+      </header>
+      <section class="panel">
         <h2>Target</h2>
         <div id="target">hover a planet</div>
         <div class="help" id="fact"></div>
-      </div>
-      <div class="panel">
+      </section>
+      <section class="panel">
         <h2>Time</h2>
-        <label>speed <input type="range" id="speed" min="0" max="8" step="0.1" value="1" /> <span class="k" id="speedVal">1×</span></label>
+        <label>Speed <input type="range" id="speed" min="0" max="8" step="0.1" value="1" /> <span class="k" id="speedVal">1×</span></label>
         <div class="help" id="paused"></div>
-      </div>
-      <div class="panel help">
-        <b>pinch</b> a planet and drag it (move your hand toward the camera to bring it closer): it springs back to its orbit when you let go.<br />
-        <b>fist</b> drag spins it · <b>two-hand pinch</b> resizes it.<br />
-        <b>two fists</b> pulled apart widen every orbit; push them together to bring them back.<br />
-        <b>swipe</b> right / left with an open hand to speed time up / down.<br />
-        <b>point</b> resets. Pinch the sun to move the whole system.<br />
-        Record a gesture called <b>pause</b> on the <a href="diagnostics.html">diagnostics page</a> and it will freeze and resume time.
-      </div>
+      </section>
+      <section class="panel">
+        <h2>Gestures</h2>
+        <ul class="vocab">
+          <li><i class="g g-pinch"></i><div><b>Pinch a planet</b><span>Drag it. Toward the camera brings it closer. It springs back to orbit on release.</span></div></li>
+          <li><i class="g g-fist"></i><div><b>Fist and drag</b><span>Spins it. Two-hand pinch resizes it.</span></div></li>
+          <li><i class="g g-two"></i><div><b>Two fists apart</b><span>Widens every orbit. Together brings them back.</span></div></li>
+          <li><i class="g g-swipe"></i><div><b>Swipe open hand</b><span>Right speeds time up, left slows it down.</span></div></li>
+          <li><i class="g g-point"></i><div><b>Point</b><span>Resets. Pinch the sun to move the whole system.</span></div></li>
+        </ul>
+        <p class="help" style="margin:14px 0 0">Record a gesture named <b>pause</b> on the <a href="diagnostics.html">diagnostics page</a> to freeze and resume time.</p>
+      </section>
     </div>
 
     <div id="start">
-      <button id="startCam">Start camera</button>
-      <button id="startMock" class="ghost">Run without camera (synthetic hand)</button>
-      <div id="status">Loads the MediaPipe model (~10 MB) on first start. Your video never leaves this browser.</div>
+      <div class="intro">
+        <i class="g g-pinch mark"></i>
+        <h2>Solar system</h2>
+        <p>Pick planets up and watch them fall back into orbit. Pull two fists apart to widen every orbit.</p>
+        <div class="actions">
+          <button id="startCam">Start camera</button>
+          <button id="startMock" class="ghost">Use a synthetic hand</button>
+        </div>
+        <div id="status">Loads a 10 MB hand-tracking model on first start. Video never leaves this browser.</div>
+      </div>
     </div>
     <script type="module" src="/src/solar-system.ts"></script>
   </body>

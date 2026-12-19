@@ -7,12 +7,12 @@
     <!-- In the <head> so the page is styled before any script has loaded (importing it from JS shows unstyled HTML first). -->
     <link rel="stylesheet" href="/src/example.css" />
     <style>
-      .map { display: grid; grid-template-columns: 1fr 120px; gap: 6px 8px; align-items: center; }
-      .map .what { color: #cbd5e1; } .map .what small { display: block; color: var(--dim); font-size: 10px; }
+      .map { display: grid; grid-template-columns: 1fr 112px; gap: 10px 8px; align-items: center; }
+      .map .what small { display: block; color: var(--faint); font-size: 11px; }
       .map select { width: 100%; }
-      #warn { color: #f59e0b; font-size: 12px; margin-top: 6px; min-height: 16px; }
-      #log { height: 90px; overflow: auto; font-size: 11px; color: var(--dim); }
-      #log div:first-child { color: var(--cyan); }
+      #warn { color: var(--warn); font-size: 12px; margin-top: 8px; min-height: 16px; }
+      #log { height: 90px; overflow: auto; font: 11px/1.6 var(--mono); color: var(--faint); }
+      #log div:first-child { color: var(--live); }
     </style>
   </head>
   <body>
@@ -20,33 +20,44 @@
     <video id="cam" playsinline muted></video>
 
     <div class="hud">
-      <h1>GESTURE LAB<small>an airhands example · <a class="back" href="gallery.html">← all examples</a></small></h1>
-      <div class="panel">
-        <h2>1 · Record a gesture or motion</h2>
+      <header class="top">
+        <a class="back" href="gallery.html">airhands examples</a>
+        <h1>Gesture lab</h1>
+      </header>
+      <section class="panel">
+        <h2><span class="n">1</span>Record a pose or motion</h2>
         <div id="recorder"></div>
-      </div>
-      <div class="panel">
-        <h2>2 · Map gestures to actions</h2>
+      </section>
+      <section class="panel">
+        <h2><span class="n">2</span>Map gestures to actions</h2>
         <div class="map" id="map"></div>
         <div id="warn"></div>
-        <label style="margin-top:8px"><input type="checkbox" id="inertia" /> throwing physics <span class="k">off by default</span></label>
-      </div>
-      <div class="panel">
-        <h2>Active now</h2>
+        <label style="margin-top:12px"><input type="checkbox" id="inertia" /> Throwing physics <span class="k">release while moving fast</span></label>
+      </section>
+      <section class="panel">
+        <h2>Hand now</h2>
         <div class="chips" id="chips"></div>
-        <h2 style="margin-top:10px">Actions fired</h2>
+      </section>
+      <section class="panel">
+        <h2>Actions fired</h2>
         <div id="log"></div>
-      </div>
-      <div class="panel help">
-        The reactor in the middle responds to whatever you map. With "throwing physics" ticked, letting go of a fast drag, spin or push keeps it going, including pulled-out parts. While dragging with the Move gesture, bring your hand closer to the camera or pull it back to push the object in and out. Two fists apart explode it; pull a part out with the grab gesture.<br />
-        Swipes (<b>swipe:left</b>…) are built in; a recorded <b>motion</b> (a wave, a circle) appears as <b>motion:&lt;name&gt;</b>. Motions and swipes can trigger the "fires once" actions. Mapping is saved in this browser. Everything here is the SDK's public API: <b>presets.&lt;name&gt;.gesture</b>, <b>kit.use(plugin)</b> and <b>kit.on('&lt;gesture&gt;:start')</b>.
-      </div>
+      </section>
+      <section class="panel help">
+        The reactor responds to whatever you map. Swipes (<b>swipe:left</b> and the rest) are built in. A recorded motion appears as <b>motion:name</b> and can trigger the fires-once actions. Mappings are saved in this browser.
+      </section>
     </div>
 
     <div id="start">
-      <button id="startCam">Start camera</button>
-      <button id="startMock" class="ghost">Run without camera (synthetic hand)</button>
-      <div id="status">Loads the MediaPipe model (~10 MB) on first start. Your video never leaves this browser.</div>
+      <div class="intro">
+        <i class="g g-pinch mark"></i>
+        <h2>Gesture lab</h2>
+        <p>Teach it your own poses and motions, then choose what they do to the reactor.</p>
+        <div class="actions">
+          <button id="startCam">Start camera</button>
+          <button id="startMock" class="ghost">Use a synthetic hand</button>
+        </div>
+        <div id="status">Loads a 10 MB hand-tracking model on first start. Video never leaves this browser.</div>
+      </div>
     </div>
     <script type="module" src="/src/gesture-lab.ts"></script>
   </body>

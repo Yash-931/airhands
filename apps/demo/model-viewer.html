@@ -10,49 +10,62 @@
   <body>
     <canvas id="gl"></canvas>
     <video id="cam" playsinline muted></video>
+    <input type="file" id="file" accept=".glb,.gltf" hidden />
 
     <div class="hud">
-      <h1>MODEL VIEWER<small>an airhands example · <a class="back" href="gallery.html">← all examples</a></small></h1>
-      <div class="panel">
+      <header class="top">
+        <a class="back" href="gallery.html">airhands examples</a>
+        <h1>Model viewer</h1>
+      </header>
+      <section class="panel">
         <h2>Model</h2>
-        <div class="help" id="info">Drop a <b>.glb</b> / <b>.gltf</b> anywhere (try a station or an engine), or:</div>
+        <div class="help" id="info">Drop a <b>.glb</b> or <b>.gltf</b> anywhere, or:</div>
         <div class="row"><button id="pick">Choose file…</button><button id="sample" class="ghost">Sample reactor</button></div>
-        <label><input type="checkbox" id="look" checked /> hologram look <span class="k">off = original materials</span></label>
-      </div>
-      <div class="panel">
-        <h2>Which parts?</h2>
-        <label>mode
+        <label><input type="checkbox" id="look" checked /> Hologram look <span class="k">off keeps original materials</span></label>
+      </section>
+      <section class="panel">
+        <h2>Which parts</h2>
+        <label>Mode
           <select id="mode">
             <option value="auto">automatic</option>
             <option value="depth">by depth</option>
             <option value="names">by name</option>
           </select>
         </label>
-        <label id="depthRow" hidden>depth <input type="range" id="depth" min="1" max="8" value="2" /> <span class="k" id="depthVal">2</span></label>
-        <label id="namesRow" hidden>names <input type="text" id="names" placeholder="engine, wheel" /></label>
+        <label id="depthRow" hidden>Depth <input type="range" id="depth" min="1" max="8" value="2" /> <span class="k" id="depthVal">2</span></label>
+        <label id="namesRow" hidden>Names <input type="text" id="names" placeholder="engine, wheel" /></label>
         <div class="help" id="partCount"></div>
         <div class="parts" id="parts"></div>
-      </div>
-      <div class="panel">
+      </section>
+      <section class="panel">
         <h2>Explode</h2>
-        <label>amount <input type="range" id="amount" min="0" max="1" step="0.01" value="0" /> <span class="k" id="amountVal">0%</span></label>
-        <div class="help">Or use <b>two fists</b> over the model and pull them apart.</div>
-        <label><input type="checkbox" id="inertia" /> throwing physics <span class="k">off by default</span></label>
-      </div>
-      <div class="panel help">
-        <b>pinch</b> the model to move it (hand toward the camera = closer) · <b>fist</b> drag rotates · <b>two-hand pinch</b> scales.<br />
-        Once it is taken apart, <b>pinch a part</b> to pull it out: move, rotate and scale it on its own. Drop it back on the model to snap it in.<br />
-        <b>point</b> resets.
-      </div>
-      <div class="panel"><div id="perf" class="help">starting…</div></div>
+        <label>Amount <input type="range" id="amount" min="0" max="1" step="0.01" value="0" /> <span class="k" id="amountVal">0%</span></label>
+        <label><input type="checkbox" id="inertia" /> Throwing physics <span class="k">release while moving fast</span></label>
+      </section>
+      <section class="panel">
+        <h2>Gestures</h2>
+        <ul class="vocab">
+          <li><i class="g g-pinch"></i><div><b>Pinch the model</b><span>Moves it. Toward the camera brings it closer.</span></div></li>
+          <li><i class="g g-fist"></i><div><b>Fist and drag</b><span>Rotates. Two-hand pinch scales.</span></div></li>
+          <li><i class="g g-two"></i><div><b>Two fists apart</b><span>Takes it apart. Then pinch a part to pull it out. Drop it back to snap it in.</span></div></li>
+          <li><i class="g g-point"></i><div><b>Point</b><span>Resets.</span></div></li>
+        </ul>
+      </section>
+      <section class="panel"><div id="perf">starting…</div></section>
     </div>
 
     <div id="start">
-      <button id="startCam">Start camera</button>
-      <button id="startMock" class="ghost">Run without camera (synthetic hand)</button>
-      <div id="status">Loads the MediaPipe model (~10 MB) on first start. Your video never leaves this browser.</div>
+      <div class="intro">
+        <i class="g g-pinch mark"></i>
+        <h2>Model viewer</h2>
+        <p>Drop in any glTF, take it apart with two fists, and pull single parts out.</p>
+        <div class="actions">
+          <button id="startCam">Start camera</button>
+          <button id="startMock" class="ghost">Use a synthetic hand</button>
+        </div>
+        <div id="status">Loads a 10 MB hand-tracking model on first start. Video never leaves this browser.</div>
+      </div>
     </div>
-    <input type="file" id="file" accept=".glb,.gltf" hidden />
     <script type="module" src="/src/model-viewer.ts"></script>
   </body>
 </html>

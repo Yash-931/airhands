@@ -12,20 +12,18 @@ export interface RecorderPanel {
 }
 
 const STYLE = `
-.rp .rec { display: flex; gap: 6px; margin: 6px 0; }
-.rp select { width: 62px; font: inherit; color: #cbd5e1; background: #05080d; border: 1px solid #1e293b; border-radius: 6px; padding: 4px; }
-.rp .tag { color: #f59e0b; font-size: 10px; }
-.rp input { flex: 1; min-width: 0; font: inherit; color: #cbd5e1; background: #05080d; border: 1px solid #1e293b; border-radius: 6px; padding: 6px 8px; }
-.rp button { font: inherit; color: #22d3ee; background: transparent; border: 1px solid #22d3ee; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
-.rp button:hover { background: rgba(34, 211, 238, .12); }
-.rp button.ghost { color: #64748b; border-color: #1e293b; }
-.rp .status { color: #64748b; font-size: 12px; margin: 4px 0; }
-.rp .progress { height: 3px; background: #111c2c; border-radius: 2px; margin-bottom: 8px; }
-.rp .progress i { display: block; height: 100%; width: 0; background: #f59e0b; border-radius: 2px; }
-.rp .grow { display: flex; align-items: center; gap: 8px; margin: 3px 0; cursor: pointer; }
-.rp .grow .nm { flex: 1; } .rp .grow.sel .nm { color: #22d3ee; text-decoration: underline; }
-.rp .grow .num { color: #64748b; font-size: 11px; }
-.rp .grow button { padding: 0 7px; border-color: #1e293b; color: #64748b; }
+.rp .rec { display: flex; gap: 4px; margin: 8px 0; }
+.rp .rec button { padding: 6px 9px; font-size: 12px; }
+.rp select { width: 72px; }
+.rp input { flex: 1; min-width: 0; font: inherit; color: var(--bone); background: var(--well); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+.rp .tag { color: var(--warn); font-size: 10px; }
+.rp .status { color: var(--mute); font-size: 12px; margin: 4px 0; }
+.rp .progress { height: 2px; background: var(--line); margin-bottom: 8px; }
+.rp .progress i { display: block; height: 100%; width: 0; background: var(--warn); }
+.rp .grow { display: flex; align-items: center; gap: 8px; margin: 4px 0; cursor: pointer; }
+.rp .grow .nm { flex: 1; } .rp .grow.sel .nm { color: var(--live); }
+.rp .grow .num { color: var(--faint); font-size: 11px; }
+.rp .grow button { padding: 0 7px; }
 `
 
 /**

@@ -4,24 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>airhands · react-three-fiber</title>
+    <link rel="stylesheet" href="/src/example.css" />
     <style>
-      :root { color-scheme: dark; --cyan: #22d3ee; --dim: #64748b; }
-      * { box-sizing: border-box; }
-      html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #02050a; color: #cbd5e1; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      #root { height: 100%; }
       .canvas { position: fixed; inset: 0; }
-      video { position: fixed; right: 16px; bottom: 16px; width: 200px; aspect-ratio: 4 / 3; object-fit: cover; transform: scaleX(-1); border: 1px solid #12324a; border-radius: 8px; opacity: .55; }
-      .hud { position: fixed; left: 16px; top: 16px; width: 270px; display: flex; flex-direction: column; gap: 10px; }
-      h1 { margin: 0; font-size: 15px; color: var(--cyan); letter-spacing: .12em; }
-      h1 small { display: block; color: var(--dim); font-size: 11px; letter-spacing: 0; font-weight: normal; margin-top: 2px; }
-      .panel { border: 1px solid #12324a; border-radius: 8px; padding: 10px 12px; background: rgba(5, 12, 22, .72); backdrop-filter: blur(6px); }
-      .center { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; background: rgba(2, 5, 10, .78); }
-      button { font: inherit; color: var(--cyan); background: transparent; border: 1px solid var(--cyan); border-radius: 6px; padding: 8px 16px; cursor: pointer; }
-      button:hover { background: rgba(34, 211, 238, .12); }
-      .err { color: #f87171; max-width: 360px; text-align: center; }
-      a { color: var(--dim); }
-      #trash { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 18px 34px; border: 1px dashed #7f1d1d; border-radius: 12px; color: #fca5a5; background: rgba(60, 10, 10, .45); transition: all .15s; pointer-events: none; }
-      #trash[hidden] { display: none; }
-      #trash.over { background: rgba(220, 38, 38, .55); border-color: #f87171; color: #fff; box-shadow: 0 0 28px rgba(248, 113, 113, .7); transform: translateX(-50%) scale(1.08); }
+      video { position: fixed; right: 16px; bottom: 16px; width: 176px; aspect-ratio: 4 / 3; object-fit: cover; transform: scaleX(-1); border: 1px solid var(--line-2); border-radius: 6px; opacity: .6; }
     </style>
   </head>
   <body>

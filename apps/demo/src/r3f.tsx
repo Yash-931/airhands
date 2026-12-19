@@ -189,39 +189,53 @@ function App() {
       </div>
       <video ref={video} playsInline muted style={{ display: started ? 'block' : 'none', opacity: ar ? 0 : undefined }} />
       <div className="hud">
-        <h1>
-          AIRHANDS<small>react-three-fiber bindings</small>
-        </h1>
-        <div className="panel">
+        <header className="top">
+          <a className="back" href="gallery.html">airhands examples</a>
+          <h1>React Three Fiber</h1>
+        </header>
+        <section className="panel">
+          <h2>Status</h2>
           <Status />
-        </div>
-        <div className="panel">
-          <label style={{ cursor: 'pointer' }}>
-            <input type="checkbox" checked={ar} onChange={(e) => setAr(e.target.checked)} /> AR background (camera as backdrop)
+        </section>
+        <section className="panel">
+          <h2>View</h2>
+          <label>
+            <input type="checkbox" checked={ar} onChange={(e) => setAr(e.target.checked)} /> Camera backdrop <span className="k">AR mode</span>
           </label>
-          <label style={{ cursor: 'pointer', display: 'block' }}>
-            <input type="checkbox" checked={inertia} onChange={(e) => setInertia(e.target.checked)} /> throwing physics (off by default)
+          <label>
+            <input type="checkbox" checked={inertia} onChange={(e) => setInertia(e.target.checked)} /> Throwing physics <span className="k">release while moving fast</span>
           </label>
-        </div>
-        <div className="panel">
+        </section>
+        <section className="panel help">
           Drop a <b>.glb</b> file on the page to add it. Pinch it and release over the bin to remove it.
-        </div>
-        <div className="panel">
-          <b>two fists</b> pulled apart over the reactor explode it
-        </div>
-        <div className="panel">
-          <b>pinch</b> drag move (toward the camera = closer) · <b>fist</b> drag rotate · <b>two-hand pinch</b> scale/roll · <b>point</b> reset
-          <br />
-          <a href="./">plain three.js version →</a>
-        </div>
+        </section>
+        <section className="panel">
+          <h2>Gestures</h2>
+          <ul className="vocab">
+            <li><i className="g g-pinch" /><div><b>Pinch and drag</b><span>Moves. Toward the camera brings it closer.</span></div></li>
+            <li><i className="g g-fist" /><div><b>Fist and drag</b><span>Rotates.</span></div></li>
+            <li><i className="g g-two" /><div><b>Two fists apart</b><span>Explodes the reactor.</span></div></li>
+            <li><i className="g g-point" /><div><b>Point</b><span>Resets.</span></div></li>
+          </ul>
+          <p className="help" style={{ margin: '14px 0 0' }}>
+            <a href="./">Plain three.js version</a>
+          </p>
+        </section>
       </div>
       <div ref={trash} id="trash" hidden={!trashState.show} className={trashState.over ? 'over' : ''}>
-        Drop here to remove
+        Release to remove
       </div>
       {!started && (
         <div className="center">
-          <button onClick={() => setStarted(true)}>Start camera</button>
-          <div style={{ color: '#64748b' }}>Loads the MediaPipe model (~10 MB). Your video never leaves this browser.</div>
+          <div className="intro">
+            <i className="g g-pinch mark" />
+            <h2>React Three Fiber</h2>
+            <p>The playground as components: AirHandsProvider, Interactive and Model.</p>
+            <div className="actions">
+              <button className="primary" onClick={() => setStarted(true)}>Start camera</button>
+            </div>
+            <div id="status">Loads a 10 MB hand-tracking model on first start. Video never leaves this browser.</div>
+          </div>
         </div>
       )}
     </AirHandsProvider>

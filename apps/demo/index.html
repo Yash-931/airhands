@@ -3,93 +3,69 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>airhands</title>
-    <style>
-      :root { color-scheme: dark; --cyan: #22d3ee; --dim: #64748b; }
-      * { box-sizing: border-box; }
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #02050a; color: #cbd5e1; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
-      #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-      #cam { position: fixed; right: 16px; bottom: 16px; width: 200px; aspect-ratio: 4 / 3; object-fit: cover; transform: scaleX(-1); border: 1px solid #12324a; border-radius: 8px; opacity: 0; transition: opacity .4s; }
-      #cam.on { opacity: .55; }
-      .hud { position: fixed; left: 16px; top: 16px; display: flex; flex-direction: column; gap: 12px; width: 250px; }
-      h1 { margin: 0; font-size: 15px; color: var(--cyan); letter-spacing: .12em; }
-      h1 small { display: block; color: var(--dim); font-size: 11px; letter-spacing: 0; font-weight: normal; margin-top: 2px; }
-      .panel { border: 1px solid #12324a; border-radius: 8px; padding: 10px 12px; background: rgba(5, 12, 22, .72); backdrop-filter: blur(6px); }
-      h2 { margin: 0 0 6px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .1em; font-weight: normal; }
-      label { display: flex; align-items: center; gap: 8px; margin: 3px 0; cursor: pointer; }
-      label span.k { color: var(--dim); margin-left: auto; font-size: 11px; }
-      input[type=checkbox] { accent-color: var(--cyan); }
-      .chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 22px; }
-      .chip { padding: 1px 8px; border: 1px solid #1e293b; border-radius: 99px; color: var(--dim); }
-      .chip.on { color: #02050a; background: var(--cyan); border-color: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
-      button { font: inherit; color: var(--cyan); background: transparent; border: 1px solid var(--cyan); border-radius: 6px; padding: 8px 16px; cursor: pointer; }
-      button:hover { background: rgba(34, 211, 238, .12); }
-      button.ghost { color: var(--dim); border-color: #1e293b; }
-      #start { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; background: rgba(2, 5, 10, .78); }
-      #start[hidden] { display: none; }
-      #status { color: var(--dim); max-width: 360px; text-align: center; }
-      #status.err { color: #f87171; }
-      .help { color: var(--dim); font-size: 12px; line-height: 1.7; }
-      #perf { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
-      #trash { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 18px 34px; border: 1px dashed #7f1d1d; border-radius: 12px; color: #fca5a5; background: rgba(60, 10, 10, .45); transition: all .15s; pointer-events: none; }
-      #trash[hidden] { display: none; }
-      #trash.over { background: rgba(220, 38, 38, .55); border-color: #f87171; color: #fff; box-shadow: 0 0 28px rgba(248, 113, 113, .7); transform: translateX(-50%) scale(1.08); }
-      .help b { color: var(--cyan); font-weight: normal; }
-      a { color: var(--dim); }
-      input[type=range] { accent-color: var(--cyan); flex: 1; min-width: 0; }
-      input:disabled { opacity: .4; }
-    </style>
+    <title>airhands · playground</title>
+    <!-- In the <head> so the page is styled before any script has loaded (importing it from JS shows unstyled HTML first). -->
+    <link rel="stylesheet" href="/src/example.css" />
   </head>
   <body>
     <canvas id="gl"></canvas>
     <video id="cam" playsinline muted></video>
 
     <div class="hud">
-      <h1>AIRHANDS<small>hand-controlled holograms</small></h1>
-      <div class="panel">
-        <h2>Interactions (presets)</h2>
-        <label><input type="checkbox" data-preset="grab" checked /> grab <span class="k">pinch + drag</span></label>
-        <label><input type="checkbox" data-preset="rotate" checked /> rotate <span class="k">fist + drag</span></label>
-        <label><input type="checkbox" data-preset="scale" checked /> scale / roll <span class="k">2-hand pinch</span></label>
-        <label><input type="checkbox" id="inertia" /> throwing physics <span class="k">off by default</span></label>
-      </div>
-      <div class="panel">
+      <header class="top">
+        <a class="back" href="gallery.html">airhands examples</a>
+        <h1>Playground</h1>
+      </header>
+      <section class="panel">
+        <h2>Interactions</h2>
+        <label><input type="checkbox" data-preset="grab" checked /> Grab <span class="k">pinch and drag</span></label>
+        <label><input type="checkbox" data-preset="rotate" checked /> Rotate <span class="k">fist and drag</span></label>
+        <label><input type="checkbox" data-preset="scale" checked /> Scale and roll <span class="k">two-hand pinch</span></label>
+        <label><input type="checkbox" id="inertia" /> Throwing physics <span class="k">release while moving fast</span></label>
+      </section>
+      <section class="panel">
         <h2>View</h2>
-        <label><input type="checkbox" id="ar" /> AR background <span class="k">camera as backdrop</span></label>
-        <label>reach <input type="range" id="reach" min="50" max="100" value="100" /> <span class="k" id="reachVal">100%</span></label>
-      </div>
-      <div class="panel">
+        <label><input type="checkbox" id="ar" /> Camera backdrop <span class="k">AR mode</span></label>
+        <label>Reach <input type="range" id="reach" min="50" max="100" value="100" /> <span class="k" id="reachVal">100%</span></label>
+      </section>
+      <section class="panel">
         <h2>Models</h2>
-        <div class="help" id="drop">Drop a <b>.glb</b> / <b>.gltf</b> file anywhere on the page. To remove one: pinch it and release over the bin.</div>
-        <label><input type="checkbox" id="dropLook" checked /> hologram look <span class="k">off = original materials</span></label>
-      </div>
-      <div class="panel">
-        <h2>Performance</h2>
-        <div id="perf">starting…</div>
-      </div>
-      <div class="panel">
-        <h2>Active gestures</h2>
+        <div class="help" id="drop">Drop a <b>.glb</b> or <b>.gltf</b> file anywhere. To remove one, pinch it and release over the bin.</div>
+        <label style="margin-top:10px"><input type="checkbox" id="dropLook" checked /> Hologram look <span class="k">off keeps original materials</span></label>
+      </section>
+      <section class="panel">
+        <h2>Hand now</h2>
         <div class="chips" id="chips"></div>
-      </div>
-      <div class="panel">
+      </section>
+      <section class="panel">
         <h2>Target</h2>
         <div id="target">none</div>
-      </div>
-      <div class="panel help">
-        Gestures act on the object under your hand (<b>nearest wins</b>) and stay locked to it until you let go.<br />
-        <b>two fists</b> pulled apart over the reactor (or a dropped model with parts) explode it; push them together to reassemble.<br />
-        <b>throw</b> (tick "throwing physics"): let go while moving fast and it keeps going (slide, spin, push/pull), then slows down.<br />
-        <b>push / pull</b>: while pinch-dragging, move your hand toward the camera to bring the object closer, away to send it back.<br />
-        <b>point</b> with one finger to reset everything.<br />
-        <a href="gallery.html">← all examples</a> · <a href="diagnostics.html">diagnostics →</a>
-      </div>
+      </section>
+      <section class="panel">
+        <h2>Gestures</h2>
+        <ul class="vocab">
+          <li><i class="g g-pinch"></i><div><b>Pinch and drag</b><span>Moves the object under your hand. Toward the camera brings it closer.</span></div></li>
+          <li><i class="g g-fist"></i><div><b>Fist and drag</b><span>Rotates it.</span></div></li>
+          <li><i class="g g-two"></i><div><b>Two fists apart</b><span>Takes the reactor apart. Together puts it back.</span></div></li>
+          <li><i class="g g-throw"></i><div><b>Release fast</b><span>With throwing physics on, it keeps going and slows down.</span></div></li>
+          <li><i class="g g-point"></i><div><b>Point</b><span>Resets everything.</span></div></li>
+        </ul>
+      </section>
+      <section class="panel"><div id="perf">starting…</div></section>
     </div>
 
-    <div id="trash" hidden>Drop here to remove</div>
+    <div id="trash" hidden>Release to remove</div>
     <div id="start">
-      <button id="startCam">Start camera</button>
-      <button id="startMock" class="ghost">Run without camera (synthetic hand)</button>
-      <div id="status">Loads the MediaPipe model (~10 MB) on first start. Your video never leaves this browser.</div>
+      <div class="intro">
+        <i class="g g-pinch mark"></i>
+        <h2>Holograms you can hold</h2>
+        <p>Three holograms and a twelve-part reactor. Pinch, turn, pull apart, throw.</p>
+        <div class="actions">
+          <button id="startCam">Start camera</button>
+          <button id="startMock" class="ghost">Use a synthetic hand</button>
+        </div>
+        <div id="status">Loads a 10 MB hand-tracking model on first start. Video never leaves this browser.</div>
+      </div>
     </div>
     <script type="module" src="/src/holo.ts"></script>
   </body>

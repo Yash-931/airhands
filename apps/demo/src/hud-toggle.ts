@@ -1,13 +1,12 @@
 const KEY = 'airhands.demo.panelHidden'
 
 const STYLE = `
-.hud { transition: transform .28s ease, opacity .2s ease; will-change: transform; }
-.hud.hud-hidden { transform: translateX(calc(-100% - 32px)); opacity: 0; pointer-events: none; }
-.hud-toggle { position: fixed; top: 16px; z-index: 30; width: 26px; height: 40px; padding: 0; display: grid; place-items: center;
-  font: 16px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: #22d3ee; background: rgba(5, 12, 22, .78); backdrop-filter: blur(6px);
-  border: 1px solid #12324a; border-radius: 0 8px 8px 0; cursor: pointer; transition: left .28s ease, background .15s; }
-.hud-toggle:hover { background: rgba(34, 211, 238, .16); }
-.hud-toggle:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
+.hud { transition: transform .18s ease, opacity .18s ease; }
+.hud.hud-hidden { transform: translateX(-100%); opacity: 0; pointer-events: none; }
+.hud-toggle { position: fixed; top: 16px; z-index: 30; width: 22px; height: 44px; padding: 0; display: grid; place-items: center;
+  font: 14px/1 var(--sans, system-ui); color: var(--mute, #8d9097); background: var(--rail, #0d0f12);
+  border: 1px solid var(--line, rgba(236,232,224,.1)); border-left: 0; border-radius: 0 6px 6px 0; cursor: pointer; transition: left .18s ease, color .12s; }
+.hud-toggle:hover { color: var(--bone, #ece8e0); background: var(--rail, #0d0f12); }
 .clean .hud-toggle { display: none; }
 `
 
