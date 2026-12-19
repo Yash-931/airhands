@@ -20,7 +20,7 @@ handOverlay(kit, scene, { camera })  // glowing hand skeleton
 
 That's the whole integration. Hand tracking runs fully in the browser; video never leaves the page. Using React Three Fiber? See [React Three Fiber](#react-three-fiber-airhandsr3f).
 
-> **Status: alpha (0.x).** The API can still change between minor releases, and the defaults were tuned on one webcam. See [Known limits](#known-limits) and the [changelog](CHANGELOG.md).
+> **Status: beta (0.x).** The API can still change between minor releases, and the defaults were tuned on one webcam. See [Known limits](#known-limits) and the [changelog](CHANGELOG.md).
 
 **Contents:** [Install](#install) · [Quick start](#quick-start) · [Defaults](#defaults) · [Override anything](#override-anything) · [three.js](#threejs-adapter-airhandsthree) · [React Three Fiber](#react-three-fiber-airhandsr3f) · [Your own gestures](#your-own-gestures-record-by-example) · [Motion gestures](#motion-gestures-swipes-and-recorded-movements) · [Exploded view](#exploded-view-take-it-apart) · [Models](#your-own-3d-models-gltf--glb) · [Performance](#performance) · [Camera and view](#camera-video-background-and-reach) · [Testing](#testing-without-a-camera) · [Options](#options) · [Browser support](#browser-support) · [Privacy](#privacy-and-network-requests) · [Troubleshooting](#troubleshooting) · [Known limits](#known-limits)
 

@@ -1,6 +1,6 @@
 {
   "name": "airhands",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0-beta.0",
   "description": "Control 3D scenes with your hands in the browser: webcam hand tracking to stable gestures, ready-made interactions (grab, rotate, scale, explode, swipe, throw) and three.js / React Three Fiber bindings.",
   "keywords": [
     "hand-tracking",

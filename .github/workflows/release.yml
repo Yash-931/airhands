@@ -1,6 +1,6 @@
 name: Release
 
-# Publishes packages/core to npm when you push a tag like v0.1.0-alpha.1.
+# Publishes packages/core to npm when you push a tag like v0.1.0-beta.0.
 # Needs an npm automation token in the repository secret NPM_TOKEN.
 on:
   push:
@@ -28,7 +28,7 @@ jobs:
       - run: pnpm smoke
       - name: Publish
         working-directory: packages/core
-        # A version with a hyphen (0.1.0-alpha.1) is a pre-release and goes to the "next" tag, so a plain
+        # A version with a hyphen (0.1.0-beta.0) is a pre-release and goes to the "next" tag, so a plain
         # `npm install airhands` never picks it up. The tag is passed explicitly: publishConfig.tag was not honoured by npm 11.
         run: |
           VERSION=$(node -p "require('./package.json').version")
