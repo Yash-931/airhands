@@ -18,6 +18,11 @@ const STYLE = `
 .clean .hud-toggle { display: none; }
 `
 
+/** Outside the panel, but a click there must not close it: its own handle, and the start screens (they sit above it). */
+const KEEPS_OPEN = '.hud-toggle, #start, .center'
+/** Further than this (CSS pixels) between press and release is a drag, not a click. */
+const DRAG = 10
+
 let hud: HTMLElement | null = null
 let insets = { left: 0, bottom: 0 }
 
@@ -34,8 +39,9 @@ export const railWidth = (): number => {
 
 /**
  * A handle on the edge of the side panel (`.hud`) that slides it out of the way and back. The `H` key
- * does the same. On narrow screens the panel is a sheet along the bottom and the handle a "Controls"
- * tab on its top edge. The choice is remembered; narrow screens start with it closed.
+ * does the same. A click or tap outside the open panel closes it, and so does Escape. On narrow screens
+ * the panel is a sheet along the bottom and the handle a "Controls" tab on its top edge. The choice is
+ * remembered; narrow screens start with it closed.
  * Works for panels that appear later too (React renders them after load).
  *
  * `--panel-left` and `--panel-bottom` on the root element (and `panelInsets()`) say how much of the window
@@ -76,13 +82,35 @@ export function installHudToggle(selector = '.hud'): void {
     document.documentElement.style.setProperty('--panel-left', `${insets.left}px`)
     document.documentElement.style.setProperty('--panel-bottom', `${insets.bottom}px`)
   }
-  const toggle = () => {
-    hidden = !hidden
+  const setHidden = (next: boolean) => {
+    if (next === hidden) return
+    hidden = next
     localStorage.setItem(KEY, hidden ? '1' : '0')
     apply()
   }
+  const toggle = () => setHidden(!hidden)
   button.addEventListener('click', toggle)
+
+  // A click or tap outside the open panel closes it. Pointer events rather than `click`, which iOS Safari
+  // does not deliver to a listener on the document when the tap lands on a plain element (the canvas). The
+  // press has to start and end outside without dragging: letting go of a slider past the panel's edge, or a
+  // drag across the scene, is not a click outside.
+  const outside = (t: EventTarget | null) => t instanceof Element && t.isConnected && !!hud && !hud.contains(t) && !t.closest(KEEPS_OPEN)
+  let press: { id: number; x: number; y: number } | null = null
+  const capture = { capture: true } // before page handlers, so nothing can stop it on the way
+  document.addEventListener('pointerdown', (e) => {
+    press = !hidden && e.isPrimary && e.button === 0 && outside(e.target) ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null
+  }, capture)
+  document.addEventListener('pointercancel', () => (press = null), capture)
+  document.addEventListener('pointerup', (e) => {
+    const p = press
+    press = null
+    if (p?.id === e.pointerId && outside(e.target) && Math.hypot(e.clientX - p.x, e.clientY - p.y) <= DRAG) setHidden(true)
+  }, capture)
+
   window.addEventListener('keydown', (e) => {
+    // Escape is the keyboard's click outside (apply() moves focus to the handle if it was in the panel).
+    if (e.key === 'Escape' && !e.isComposing) return setHidden(true)
     const t = e.target as HTMLElement | null
     if (e.key.toLowerCase() !== 'h' || e.metaKey || e.ctrlKey || e.altKey || t?.matches('input, textarea, select, [contenteditable]')) return
     toggle()
