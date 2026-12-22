@@ -6,14 +6,23 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-23
+
+The first release under the `latest` npm tag, which a plain `npm install airhands` gets. It is `0.1.0-beta.0` plus engage mode.
+
 ### Added
 
 - **Engage mode** (`engage` option, off by default): hands act only after someone takes control by holding an open hand still (0.6 s), and let go once no hand has been in view for 1.5 s. Until then gestures, interactions, swipes, recorded motions and stage hover stay silent; frames keep arriving. `kit.engaged`, `kit.engage()`, `kit.disengage()`, `kit.setEngage()`, events `engage:start`, `engage:end` (with a `reason`) and `engage:progress`. `handOverlay` draws hands faint and fills a ring around the palm while the wake gesture is held (`engageFeedback: false` turns it off). React: the provider's `engage` prop (updates live) and `useEngaged()`.
 - The example playground has a "Hold to start" switch.
 
+### Changed
+
+- The example app works on phones and tablets: the controls become a bottom sheet on phones, each scene fits the space the panel leaves free, and controls are at least 44 px tall on touch screens. The panel also closes on a click or tap outside it, or on Escape.
+
 ### Known limitations
 
 - Engage mode's defaults (`holdMs`, `maxSpeed`, `releaseAfterMs`) have not been tried on a real webcam yet.
+- The limitations listed under `0.1.0-beta.0` still apply.
 
 ## [0.1.0-beta.0] - 2026-12-19
 

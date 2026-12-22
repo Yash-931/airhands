@@ -2,7 +2,7 @@
 
 Hand-gesture control for 3D scenes in the browser. Webcam hand tracking ([MediaPipe](https://ai.google.dev/edge/mediapipe)) → stable gestures → ready-made interactions → your three.js / React Three Fiber scene. Every default can be overridden.
 
-> **Status: beta (`0.1.0-beta`).** The API may still change, and the default thresholds were tuned on one webcam. Feedback and bug reports are very welcome.
+> **Status: early release (0.x).** The API may still change, and the default thresholds were tuned on one webcam. Feedback and bug reports are very welcome.
 
 <p align="center">
   <a href="https://yash-931.github.io/airhands/gallery.html"><img src="https://raw.githubusercontent.com/Yash-931/airhands/main/docs/media/exploded-reactor.png" alt="A holographic reactor taken apart with hand gestures" width="720"></a>
