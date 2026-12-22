@@ -38,10 +38,19 @@ const CONDITIONS = ['dim light', 'bright light', 'backlit', 'glasses', 'far (arm
 const active = new Set<string>()
 const tagsEl = $('tags')
 for (const c of CONDITIONS) {
-  const el = document.createElement('span')
+  // A toggle button (not a span), so the keyboard reaches it and screen readers say whether it is on.
+  const el = document.createElement('button')
+  el.type = 'button'
   el.className = 'tag'
   el.textContent = c
-  el.addEventListener('click', () => (active.has(c) ? (active.delete(c), el.classList.remove('on')) : (active.add(c), el.classList.add('on'))))
+  el.setAttribute('aria-pressed', 'false')
+  el.addEventListener('click', () => {
+    const on = !active.has(c)
+    if (on) active.add(c)
+    else active.delete(c)
+    el.classList.toggle('on', on)
+    el.setAttribute('aria-pressed', String(on))
+  })
   tagsEl.append(el)
 }
 
@@ -336,7 +345,7 @@ async function start(source?: InputSource) {
   }
   $('start').hidden = true
   resizeCanvas()
-  banner.textContent = 'Pick a scenario on the right'
+  banner.textContent = 'Pick a scenario to run' // beside the view on wide screens, below it on phones
   if (!source) {
     const track = (video.srcObject as MediaStream | null)?.getVideoTracks()[0]
     cameraLabel = track?.label ?? ''

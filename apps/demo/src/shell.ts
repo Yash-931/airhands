@@ -3,6 +3,7 @@ import { adaptivePixelRatio } from 'airhands/three'
 import { MockSource } from 'airhands/testing'
 import { AmbientLight, Color, DirectionalLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
 
+import { createFraming } from './framing'
 import { installHudToggle } from './hud-toggle'
 
 installHudToggle()
@@ -12,7 +13,10 @@ if (new URLSearchParams(location.search).has('clean')) document.body.classList.a
 
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
-/** The boilerplate every example shares: renderer, scene, lights, camera, resize and the render loop. */
+/**
+ * The boilerplate every example shares: renderer, scene, lights, camera, resize and the render loop.
+ * `framing.fit()` says what must stay in view; the camera then keeps it clear of the panel and inside narrow screens.
+ */
 export function createWorld({ cameraZ = 5, background = 0x02050a } = {}) {
   const renderer = new WebGLRenderer({ canvas: $<HTMLCanvasElement>('gl'), antialias: true })
   const quality = adaptivePixelRatio(renderer)
@@ -32,6 +36,7 @@ export function createWorld({ cameraZ = 5, background = 0x02050a } = {}) {
   }
   window.addEventListener('resize', resize)
   resize()
+  const framing = createFraming(camera)
 
   const frameCallbacks: ((dt: number) => void)[] = []
   let last = performance.now()
@@ -39,10 +44,11 @@ export function createWorld({ cameraZ = 5, background = 0x02050a } = {}) {
     const now = performance.now()
     const dt = Math.min(0.1, (now - last) / 1000)
     last = now
+    framing.update()
     for (const cb of frameCallbacks) cb(dt)
     renderer.render(scene, camera)
   })
-  return { renderer, scene, camera, quality, onFrame: (cb: (dt: number) => void) => void frameCallbacks.push(cb) }
+  return { renderer, scene, camera, quality, framing, onFrame: (cb: (dt: number) => void) => void frameCallbacks.push(cb) }
 }
 
 /**

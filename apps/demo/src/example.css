@@ -19,7 +19,7 @@
   --line-2: rgba(236, 232, 224, .2);
   --bone: #ece8e0;
   --mute: #8d9097;
-  --faint: #5d6169;
+  --faint: #7f838b; /* 4.6:1 or better on every panel and input background (WCAG AA for small text) */
   --live: #22d3ee;
   --warn: #f0b429;
   --bad: #f2766b;
@@ -32,6 +32,8 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); color: var(--bone); font: 13px/1.45 var(--sans); -webkit-font-smoothing: antialiased; }
 a { color: inherit; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
 a:hover { text-decoration-color: var(--bone); }
+/* A link on its own line (not inside a sentence) gets a target at least 24px tall, 44px on touch screens. */
+a.link { display: inline-flex; align-items: center; min-height: 24px; }
 :focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; }
 
 #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
@@ -43,7 +45,7 @@ a:hover { text-decoration-color: var(--bone); }
 .hud > * { padding: 16px 20px; margin: 0; }
 .hud > * + * { border-top: 1px solid var(--line); }
 .top { display: grid; gap: 2px; }
-.top .back { font-size: 12px; color: var(--mute); text-decoration: none; }
+.top .back { justify-self: start; padding: 4px 0; font-size: 12px; color: var(--mute); text-decoration: none; }
 .top .back:hover { color: var(--bone); }
 h1 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
 h2 { margin: 0 0 10px; font-size: 12px; font-weight: 600; color: var(--bone); }
@@ -52,8 +54,8 @@ h2 .n { color: var(--faint); font-weight: 400; margin-right: 6px; font-variant-n
 .help { color: var(--mute); font-size: 12px; line-height: 1.55; }
 .help b { color: var(--bone); font-weight: 500; }
 .hud > .help { padding: 16px 20px; }
-.row { display: flex; gap: 8px; margin: 8px 0; }
-.row button { flex: 1; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.row button { flex: 1 1 auto; }
 
 /* Gesture vocabulary: each hand move gets a glyph, reused by the live chips below. */
 .vocab { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
@@ -67,7 +69,7 @@ h2 .n { color: var(--faint); font-weight: 400; margin-right: 6px; font-variant-n
 
 /* Live chips: the glyph lights up while the hand holds that gesture. */
 .chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; }
-.chip { display: grid; justify-items: center; gap: 4px; padding: 8px 4px 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--faint); font-size: 11px; transition: color .12s, border-color .12s; }
+.chip { display: grid; justify-items: center; gap: 4px; padding: 8px 4px 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--faint); font-size: 12px; transition: color .12s, border-color .12s; }
 .chip:is([data-g="pinch"], [data-g="fist"], [data-g="open"], [data-g="point"])::before { content: ""; width: 20px; height: 20px; background: currentColor; -webkit-mask: var(--glyph) center / contain no-repeat; mask: var(--glyph) center / contain no-repeat; }
 .chip[data-g="pinch"] { --glyph: var(--g-pinch); } .chip[data-g="fist"] { --glyph: var(--g-fist); } .chip[data-g="open"] { --glyph: var(--g-open); } .chip[data-g="point"] { --glyph: var(--g-point); }
 .chip.on { color: var(--live); border-color: var(--live); }
@@ -75,7 +77,7 @@ h2 .n { color: var(--faint); font-weight: 400; margin-right: 6px; font-variant-n
 /* Controls */
 label { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; margin: 8px 0; cursor: pointer; }
 label:first-of-type { margin-top: 0; }
-label .k { grid-column: 1; grid-row: 2; color: var(--faint); font-size: 11px; margin-left: 0; }
+label .k { grid-column: 1; grid-row: 2; color: var(--faint); font-size: 12px; margin-left: 0; }
 label > input[type=checkbox] { grid-column: 2; grid-row: 1; }
 label:has(> input[type=range]), label:has(> select), label:has(> input[type=text]) { display: flex; gap: 10px; }
 label:has(> input[type=range]) .k { margin-left: 0; min-width: 34px; text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--mute); }
@@ -85,7 +87,7 @@ input[type=checkbox]::after { content: ""; position: absolute; top: 2px; left: 2
 input[type=checkbox]:checked { background: var(--bone); border-color: var(--bone); }
 input[type=checkbox]:checked::after { left: 14px; background: var(--ink); }
 
-input[type=range] { appearance: none; -webkit-appearance: none; flex: 1; min-width: 0; height: 16px; background: none; margin: 0; cursor: pointer; }
+input[type=range] { appearance: none; -webkit-appearance: none; flex: 1; min-width: 0; height: 24px; background: none; margin: 0; cursor: pointer; }
 input[type=range]::-webkit-slider-runnable-track { height: 2px; background: var(--line-2); border-radius: 1px; }
 input[type=range]::-moz-range-track { height: 2px; background: var(--line-2); border-radius: 1px; }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -5px; border-radius: 50%; background: var(--bone); border: 0; }
@@ -104,9 +106,9 @@ button.ghost:hover:not(:disabled) { color: var(--bone); }
 button.primary, #startCam { background: var(--bone); color: var(--ink); border-color: var(--bone); font-weight: 600; }
 button.primary:hover:not(:disabled), #startCam:hover:not(:disabled) { background: #fff; border-color: #fff; }
 
-#perf { font: 11px/1.5 var(--mono); color: var(--mute); font-variant-numeric: tabular-nums; }
+#perf { font: 12px/1.5 var(--mono); color: var(--mute); font-variant-numeric: tabular-nums; }
 #target { font-size: 14px; font-weight: 500; }
-.parts { max-height: 160px; overflow: auto; font-size: 11px; color: var(--mute); }
+.parts { max-height: 160px; overflow: auto; font-size: 12px; color: var(--mute); }
 .label { position: fixed; pointer-events: none; transform: translate(-50%, -140%); padding: 2px 8px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--ink); color: var(--bone); white-space: nowrap; font-size: 12px; }
 .clean .hud, .clean .label { display: none; }
 
@@ -123,8 +125,30 @@ button.primary:hover:not(:disabled), #startCam:hover:not(:disabled) { background
 #status.err, .err { color: var(--bad); }
 .center { align-content: center; justify-items: center; gap: 12px; }
 
-#trash { position: fixed; left: calc(50% + var(--rail-w) / 2); bottom: 20px; transform: translateX(-50%); padding: 14px 28px; border: 1px dashed rgba(242, 118, 107, .5); border-radius: 8px; color: var(--bad); background: var(--ink); pointer-events: none; transition: background-color .12s, color .12s; }
+#trash { position: fixed; left: calc(50% + var(--panel-left, 0px) / 2); bottom: calc(20px + var(--panel-bottom, 0px)); transform: translateX(-50%); padding: 14px 28px; border: 1px dashed rgba(242, 118, 107, .5); border-radius: 8px; color: var(--bad); background: var(--ink); pointer-events: none; transition: background-color .12s, color .12s; }
 #trash[hidden] { display: none; }
 #trash.over { background: var(--bad); border-style: solid; border-color: var(--bad); color: var(--ink); font-weight: 600; }
 
-@media (max-width: 720px) { :root { --rail-w: 240px; } #cam { width: 120px; } }
+/* Phones: the panel is a sheet along the bottom (hud-toggle.ts slides it and adds the "Controls" tab),
+   and the camera preview moves to the top corner, where the sheet cannot cover it. */
+@media (max-width: 720px) {
+  .hud { top: auto; right: 0; width: auto; max-height: 58vh; max-height: 58dvh; overscroll-behavior: contain; border-right: 0; border-top: 1px solid var(--line-2); border-radius: 12px 12px 0 0; }
+  #cam { top: 16px; bottom: auto; width: 120px; }
+}
+
+/* Touch screens: every control at least 44px tall, and a bigger slider knob. */
+@media (pointer: coarse) {
+  button, select, input[type=text] { min-height: 44px; }
+  label:has(> input[type=checkbox]) { min-height: 44px; }
+  input[type=range] { height: 44px; }
+  input[type=range]::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -10px; }
+  input[type=range]::-moz-range-thumb { width: 22px; height: 22px; }
+  .top .back, a.link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; }
+  /* iOS zooms the page into any field under 16px when it gets focus (and stays zoomed). Important because
+     page styles set font: inherit on their own inputs. */
+  input:not([type=checkbox]):not([type=range]), select, textarea { font-size: 16px !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}

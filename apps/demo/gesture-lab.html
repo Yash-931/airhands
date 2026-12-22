@@ -8,10 +8,10 @@
     <link rel="stylesheet" href="/src/example.css" />
     <style>
       .map { display: grid; grid-template-columns: 1fr 112px; gap: 10px 8px; align-items: center; }
-      .map .what small { display: block; color: var(--faint); font-size: 11px; }
+      .map .what small { display: block; color: var(--faint); font-size: 12px; }
       .map select { width: 100%; }
       #warn { color: var(--warn); font-size: 12px; margin-top: 8px; min-height: 16px; }
-      #log { height: 90px; overflow: auto; font: 11px/1.6 var(--mono); color: var(--faint); }
+      #log { height: 90px; overflow: auto; font: 12px/1.6 var(--mono); color: var(--faint); }
       #log div:first-child { color: var(--live); }
     </style>
   </head>
@@ -31,7 +31,7 @@
       <section class="panel">
         <h2><span class="n">2</span>Map gestures to actions</h2>
         <div class="map" id="map"></div>
-        <div id="warn"></div>
+        <div id="warn" role="status"></div>
         <label style="margin-top:12px"><input type="checkbox" id="inertia" /> Throwing physics <span class="k">release while moving fast</span></label>
       </section>
       <section class="panel">
@@ -56,7 +56,7 @@
           <button id="startCam">Start camera</button>
           <button id="startMock" class="ghost">Use a synthetic hand</button>
         </div>
-        <div id="status">Loads a 10 MB hand-tracking model on first start. Video never leaves this browser.</div>
+        <div id="status" role="status">Loads a 10 MB hand-tracking model on first start. Video never leaves this browser.</div>
       </div>
     </div>
     <script type="module" src="/src/gesture-lab.ts"></script>

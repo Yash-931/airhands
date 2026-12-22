@@ -10,6 +10,7 @@
   <body>
     <canvas id="gl"></canvas>
     <video id="cam" playsinline muted></video>
+    <input type="file" id="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden />
 
     <div class="hud">
       <header class="top">
@@ -31,12 +32,13 @@
       </section>
       <section class="panel">
         <h2>Models</h2>
-        <div class="help" id="drop">Drop a <b>.glb</b> or <b>.gltf</b> file anywhere. To remove one, pinch it and release over the bin.</div>
-        <label style="margin-top:10px"><input type="checkbox" id="dropLook" checked /> Hologram look <span class="k">off keeps original materials</span></label>
+        <div class="help" id="drop" role="status">Drop a <b>.glb</b> or <b>.gltf</b> file anywhere, or choose one. To remove one, pinch it and release over the bin.</div>
+        <div class="row"><button id="pick">Choose file…</button></div>
+        <label><input type="checkbox" id="dropLook" checked /> Hologram look <span class="k">off keeps original materials</span></label>
       </section>
       <section class="panel">
         <h2>Hand now</h2>
-        <div class="help" id="control" style="margin-bottom:10px" hidden></div>
+        <div class="help" id="control" role="status" style="margin-bottom:10px" hidden></div>
         <div class="chips" id="chips"></div>
       </section>
       <section class="panel">
@@ -67,7 +69,7 @@
           <button id="startCam">Start camera</button>
           <button id="startMock" class="ghost">Use a synthetic hand</button>
         </div>
-        <div id="status">Loads a 10 MB hand-tracking model on first start. Video never leaves this browser.</div>
+        <div id="status" role="status">Loads a 10 MB hand-tracking model on first start. Video never leaves this browser.</div>
       </div>
     </div>
     <script type="module" src="/src/holo.ts"></script>

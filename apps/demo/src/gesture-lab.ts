@@ -4,12 +4,14 @@ import { Box3, Vector3, type Object3D } from 'three'
 import { makeFrame, makeHand } from 'airhands/testing'
 import { buildReactor } from './sample-reactor'
 import { mountRecorder } from './recorder-panel'
+import { aimAt, viewportOf } from './framing'
 import { $, createWorld, startKit } from './shell'
 
-const { scene, camera, onFrame } = createWorld({ cameraZ: 5 })
+const { scene, camera, framing, onFrame } = createWorld({ cameraZ: 5 })
 const reactor = buildReactor()
 reactor.scale.setScalar(2.2)
 scene.add(reactor)
+framing.fit(1.55, 1.55) // the reactor's 1.41 radius, plus room for its front
 
 // ── what each action does to the scene ───────────────────────────────────────
 interface Spin { yaw: number; pitch: number; friction: number } // radians per second; friction slows a flicked spin
@@ -117,9 +119,11 @@ const kit = await startKit(camera, (source) => {
   setInterval(() => {
     const sway = Math.sin(t / 350) * 0.05
     const phase = Math.floor(t / 2500) % 3
-    if (phase === 0) source.push(makeFrame(t, makeHand('open', { dx: 0.07 })))
-    else if (phase === 1) source.push(makeFrame(t, makeHand('pinch', { dx: 0.07 + sway, dy: sway })))
-    else source.push(makeFrame(t, makeHand('fist', { dx: 0.07 + sway })))
+    // On the reactor, just below its middle.
+    const { dx, dy } = aimAt(viewportOf(camera, scene.position))
+    if (phase === 0) source.push(makeFrame(t, makeHand('open', { dx: dx + 0.005, dy: dy + 0.095 })))
+    else if (phase === 1) source.push(makeFrame(t, makeHand('pinch', { dx: dx + 0.005 + sway, dy: dy + 0.095 + sway })))
+    else source.push(makeFrame(t, makeHand('fist', { dx: dx + 0.005 + sway, dy: dy + 0.095 })))
     t += 33
   }, 33)
 })
@@ -219,8 +223,8 @@ function renderMap() {
   const options = (current: string, none: boolean) =>
     [...(none ? ['none', ...momentEvents] : []), ...gestureNames].map((g) => `<option value="${g}" ${g === current ? 'selected' : ''}>${g}</option>`).join('')
   mapEl.innerHTML =
-    PRESET_ACTIONS.map((a) => `<div class="what">${a.label}<small>${a.hint}</small></div><select data-id="${a.id}">${options(mapping[a.id]!, false)}</select>`).join('') +
-    Object.entries(EVENT_ACTIONS).map(([id, a]) => `<div class="what">${a.label}<small>${a.hint ?? 'fires once'}</small></div><select data-id="${id}">${options(mapping[id]!, true)}</select>`).join('')
+    PRESET_ACTIONS.map((a) => `<div class="what">${a.label}<small>${a.hint}</small></div><select data-id="${a.id}" aria-label="Gesture for ${a.label}">${options(mapping[a.id]!, false)}</select>`).join('') +
+    Object.entries(EVENT_ACTIONS).map(([id, a]) => `<div class="what">${a.label}<small>${a.hint ?? 'fires once'}</small></div><select data-id="${id}" aria-label="Gesture for ${a.label}">${options(mapping[id]!, true)}</select>`).join('')
   mapEl.querySelectorAll('select').forEach((sel) =>
     sel.addEventListener('change', () => {
       mapping[sel.dataset.id!] = sel.value
