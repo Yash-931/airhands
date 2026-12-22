@@ -18,6 +18,7 @@
       </header>
       <section class="panel">
         <h2>Interactions</h2>
+        <label><input type="checkbox" id="engage" /> Hold to start <span class="k">hold an open hand still</span></label>
         <label><input type="checkbox" data-preset="grab" checked /> Grab <span class="k">pinch and drag</span></label>
         <label><input type="checkbox" data-preset="rotate" checked /> Rotate <span class="k">fist and drag</span></label>
         <label><input type="checkbox" data-preset="scale" checked /> Scale and roll <span class="k">two-hand pinch</span></label>
@@ -35,6 +36,7 @@
       </section>
       <section class="panel">
         <h2>Hand now</h2>
+        <div class="help" id="control" style="margin-bottom:10px" hidden></div>
         <div class="chips" id="chips"></div>
       </section>
       <section class="panel">
@@ -49,6 +51,7 @@
           <li><i class="g g-two"></i><div><b>Two fists apart</b><span>Takes the reactor apart. Together puts it back.</span></div></li>
           <li><i class="g g-throw"></i><div><b>Release fast</b><span>With throwing physics on, it keeps going and slows down.</span></div></li>
           <li><i class="g g-point"></i><div><b>Point</b><span>Resets everything.</span></div></li>
+          <li><i class="g g-open"></i><div><b>Open hand, held still</b><span>With Hold to start on, takes control. Hands out of view for a moment let go.</span></div></li>
         </ul>
       </section>
       <section class="panel"><div id="perf">starting…</div></section>

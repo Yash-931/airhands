@@ -2,6 +2,7 @@ import { Emitter } from './emitter'
 import { HandSmoother, type OneEuroOptions } from './filter/one-euro'
 import { BUILTIN_GESTURES, GestureEngine, type GestureDefinition, type GestureEvent, type GesturePhase } from './gestures/engine'
 import type { Classifier } from './gestures/classifiers'
+import { EngageController, type EngageOptions, type PoseCheck } from './gestures/engage'
 import { buildTemplate, type PoseTemplate } from './gestures/pose'
 import { capturePoses, type RecordOptions } from './gestures/record'
 import { buildMotionTemplate, motionConfidence, StrokeTracker, type MotionTemplate } from './gestures/motion'
@@ -12,7 +13,18 @@ import { explodePlugin, type ExplodeOptions } from './interactions/explode'
 import { grabPlugin, type GrabOptions } from './interactions/grab'
 import { rotatePlugin, type RotateOptions } from './interactions/rotate'
 import { scalePlugin, type ScaleOptions } from './interactions/scale'
-import type { ExplodeEvent, GrabEvent, InteractionEvent, MotionEvent, RotateEvent, ScaleEvent, SwipeDirection, SwipeEvent } from './interactions/types'
+import type {
+  EngageEvent,
+  EngageProgressEvent,
+  ExplodeEvent,
+  GrabEvent,
+  InteractionEvent,
+  MotionEvent,
+  RotateEvent,
+  ScaleEvent,
+  SwipeDirection,
+  SwipeEvent,
+} from './interactions/types'
 import { CameraSource, type CameraSourceOptions } from './input/camera'
 import { HandednessStabilizer, type StabilizeOptions } from './input/stabilize'
 import type { Plugin } from './plugin'
@@ -20,7 +32,7 @@ import type { Frame, Handedness, InputSource } from './types'
 import { createViewMapper, type ViewMapper, type ViewOptions } from './view'
 
 /** Everything `on('*')` can deliver. Gesture events have a `gesture` field; interactions have `type`. */
-export type AirHandsEvent = GestureEvent | InteractionEvent | SwipeEvent | MotionEvent
+export type AirHandsEvent = GestureEvent | InteractionEvent | SwipeEvent | MotionEvent | EngageEvent | EngageProgressEvent
 
 export interface PresetOptions {
   /** One-hand pinch-drag. `false` to leave it out. */
@@ -61,6 +73,13 @@ export interface AirHandsOptions {
    * space. Default: the image is stretched over the viewport. Change later with `kit.setView`.
    */
   view?: ViewOptions
+  /**
+   * Engage mode: hands act only after someone takes control, by holding an open hand still (by default)
+   * for a moment, and let go once no hand has been in view for a while. Until then gestures,
+   * interactions, swipes and motions stay silent, while frames keep arriving so an overlay can still
+   * draw the hands. `true` for the defaults, or options. Default off. Change later with `kit.setEngage`.
+   */
+  engage?: boolean | EngageOptions
 }
 
 export type GestureOptions = Omit<GestureDefinition, 'name' | 'classify'>
@@ -87,6 +106,7 @@ export class AirHands {
   private viewOptions: ViewOptions
   private mapper: ViewMapper
   private imageSize: Frame['size']
+  private engagement: EngageController | null = null
 
   private constructor(
     private source: InputSource,
@@ -101,6 +121,7 @@ export class AirHands {
     this.engine.on('*', (e) =>
       this.bus.emit(`${e.gesture}:${e.phase}`, this.mapper.identity ? e : { ...e, hand: this.mapper.mapHand(e.hand, this.imageSize) }),
     )
+    if (options.engage) this.engagement = this.createEngagement(options.engage === true ? {} : options.engage, false)
   }
 
   static async start(options: AirHandsOptions = {}): Promise<AirHands> {
@@ -140,6 +161,8 @@ export class AirHands {
   on(event: `explode:${GesturePhase}`, cb: (e: ExplodeEvent) => void): () => void
   on(event: 'swipe' | `swipe:${SwipeDirection}`, cb: (e: SwipeEvent) => void): () => void
   on(event: 'motion' | `motion:${string}`, cb: (e: MotionEvent) => void): () => void
+  on(event: 'engage:start' | 'engage:end', cb: (e: EngageEvent) => void): () => void
+  on(event: 'engage:progress', cb: (e: EngageProgressEvent) => void): () => void
   on(event: '*', cb: (e: AirHandsEvent) => void): () => void
   on(event: string, cb: (e: GestureEvent) => void): () => void
   on(event: string, cb: (e: never) => void): () => void {
@@ -303,6 +326,55 @@ export class AirHands {
     return this.engine.isActive(name, handedness)
   }
 
+  /**
+   * Whether hands control the scene right now. Always `true` unless engage mode is on (the `engage`
+   * option); then `false` until someone holds the wake gesture, and again after they let go.
+   * Frames keep arriving either way, so a plugin that reads frames directly should check this.
+   */
+  get engaged(): boolean {
+    return this.engagement?.engaged ?? true
+  }
+
+  /** Engage mode: take control without the wake gesture, e.g. from a Start button. */
+  engage(): this {
+    this.engagement?.set(true, 'manual', this.latest.timestamp, this.latest.hands.length > 0)
+    return this
+  }
+
+  /**
+   * Engage mode: let go now. Gestures and interactions in progress end; a hand still showing the wake
+   * gesture has to leave it and form it again to take control back.
+   */
+  disengage(): this {
+    this.engagement?.set(false, 'manual', this.latest.timestamp, this.latest.hands.length > 0)
+    return this
+  }
+
+  /**
+   * Turn engage mode on (`true` or options) or off (`false`) while running. Turning it on leaves the
+   * hands disengaged until the wake gesture; turning it off gives them control. Passing new options
+   * while it is on keeps whoever is engaged.
+   */
+  setEngage(options: boolean | EngageOptions): this {
+    const t = this.latest.timestamp
+    if (options === false) {
+      const was = this.engagement
+      this.engagement = null
+      if (was && !was.engaged) this.onEngage({ type: 'engage', phase: 'start', timestamp: t, reason: 'manual' })
+      return this
+    }
+    const o = options === true ? {} : options
+    if (this.engagement) {
+      this.engagement.configure(o)
+      return this
+    }
+    // Hands had control while the mode was off: start engaged, then let go like any other release.
+    const engagement = this.createEngagement(o, true)
+    this.engagement = engagement
+    engagement.set(false, 'manual', t, this.latest.hands.length > 0)
+    return this
+  }
+
   /** Latest smoothed frame, in viewport space. */
   get frame(): Frame {
     return this.latest
@@ -331,13 +403,37 @@ export class AirHands {
     for (const key of tracker.keys()) if (!present.has(key)) tracker.lost(key)
   }
 
+  private createEngagement(options: EngageOptions, engaged: boolean): EngageController {
+    // The wake gesture is looked up on every frame, so redefining it (or recording it later) applies at
+    // once. A built-in still works as the wake gesture after `kit.disable()` removed its events.
+    const lookup = (name: string): PoseCheck | undefined => {
+      const def = this.engine.definition(name) ?? BUILTIN_GESTURES.find((g) => g.name === name)
+      return def && { classify: def.classify, enter: def.enter ?? 0.7, exit: def.exit ?? 0.45 }
+    }
+    return new EngageController(options, lookup, (e) => this.onEngage(e), engaged)
+  }
+
+  private onEngage(e: EngageEvent | EngageProgressEvent): void {
+    if (e.phase === 'update') return this.bus.emit('engage:progress', { ...e, position: this.toViewport(e.position) })
+    if (e.phase === 'end') {
+      // Whatever was held ends now (interactions see it on the next frame), and half-finished movements are dropped.
+      this.engine.reset(e.timestamp)
+      this.strokes?.clear()
+    }
+    this.bus.emit(`engage:${e.phase}`, e)
+  }
+
   private handleFrame(input: Frame): void {
     const raw = this.stabilizer ? this.stabilizer.process(input) : input
     const image = this.smoother ? this.smoother.smooth(raw) : raw
     this.imageSize = image.size
+    // Engage mode decides first, so this frame's gestures already follow it.
+    this.engagement?.update(image, this.imageAspect() ?? 4 / 3)
     this.imageFrames.emit('frame', image)
-    if (this.motions.size > 0) this.trackMotion(image)
-    this.engine.process(image) // classify on the raw image, where thresholds were tuned
+    if (this.engaged) {
+      if (this.motions.size > 0) this.trackMotion(image)
+      this.engine.process(image) // classify on the raw image, where thresholds were tuned
+    }
     const frame = this.mapper.mapFrame(image)
     this.latest = frame
     this.frames.emit('frame', frame)

@@ -101,6 +101,38 @@ export interface SwipeEvent {
   path: Vec2[]
 }
 
+/**
+ * Why engage mode changed: the wake gesture, your own call (`kit.engage()`, `kit.disengage()`,
+ * `kit.setEngage()`), or no hand in view for `releaseAfterMs`.
+ */
+export type EngageReason = 'gesture' | 'manual' | 'lost'
+
+/** Engage mode (the `engage` option): hands took control (`engage:start`) or let go (`engage:end`). */
+export interface EngageEvent {
+  type: 'engage'
+  phase: 'start' | 'end'
+  timestamp: number
+  reason: EngageReason
+  /** The hand that held the wake gesture (on `engage:start` by gesture). */
+  handedness?: Handedness
+}
+
+/**
+ * Engage mode: the wake gesture is being held (`engage:progress`). `progress` climbs to 1, then
+ * `engage:start` follows; it falls back to 0 if the hand moves or leaves the pose early. Like other
+ * continuous events its `phase` is `'update'`.
+ */
+export interface EngageProgressEvent {
+  type: 'engage'
+  phase: 'update'
+  timestamp: number
+  /** 0..1 */
+  progress: number
+  handedness: Handedness
+  /** Palm center (viewport space), e.g. to draw a progress ring around it. */
+  position: Vec2
+}
+
 /** A recorded motion (a wave, a circle...) was recognized. */
 export interface MotionEvent {
   type: 'motion'

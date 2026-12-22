@@ -2,6 +2,7 @@ export {
   AirHandsProvider,
   useAirHands,
   useAirHandsStatus,
+  useEngaged,
   useGesture,
   type AirHandsProviderProps,
   type AirHandsStatus,

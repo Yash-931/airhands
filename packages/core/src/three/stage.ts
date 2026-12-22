@@ -591,7 +591,8 @@ export function createStage(kit: AirHands, options: StageOptions): Stage {
     offs.push(
       kit.onFrame((frame) => {
         if (held.size > 0) return
-        if (frame.hands.length === 0) return setHover(null)
+        // No hover while engage mode has nobody in control: it would promise a grab that cannot happen.
+        if (frame.hands.length === 0 || !kit.engaged) return setHover(null)
         // Hover raycasts, so re-check at most every `hoverIntervalMs` (and restart if the clock jumped back).
         const since = frame.timestamp - lastHoverAt
         if (since >= 0 && since < hoverIntervalMs) return

@@ -209,6 +209,11 @@ export class StrokeTracker {
     return [...this.states.keys()]
   }
 
+  /** Forget every hand's movement without reporting anything (used when engage mode lets go). */
+  clear(): void {
+    this.states.clear()
+  }
+
   private reset(s: TrackState) {
     s.moving = false
     s.points = []

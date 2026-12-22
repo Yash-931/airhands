@@ -1,6 +1,6 @@
 import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Scene, SphereGeometry, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { AirHands, palmCenter, pinchPoint, type Vec2 } from '../src'
+import { AirHands, palmCenter, pinchPoint, type AirHandsOptions, type Vec2 } from '../src'
 import { control, createStage, type StageEvents } from '../src/three'
 import type { ExplodedView } from '../src/three'
 import { MockSource, makeFrame, makeHand, type Pose } from '../src/testing'
@@ -34,9 +34,9 @@ const box = (x: number, y: number, z = 0) => {
   return m
 }
 
-async function setup(stageOptions: Partial<Parameters<typeof createStage>[1]> = {}) {
+async function setup(stageOptions: Partial<Parameters<typeof createStage>[1]> = {}, kitOptions: Partial<AirHandsOptions> = {}) {
   const source = new MockSource()
-  const kit = await AirHands.start({ source, smoothing: false, presets: { rotate: { gain: 1 }, scale: { aspect: 1 }, explode: { aspect: 1, range: 0.5 } } })
+  const kit = await AirHands.start({ source, smoothing: false, presets: { rotate: { gain: 1 }, scale: { aspect: 1 }, explode: { aspect: 1, range: 0.5 } }, ...kitOptions })
   const stage = createStage(kit, { camera, ...stageOptions })
   let t = 0
   // Frames are 40ms apart: hover is re-checked at most every 33ms by default.
@@ -228,6 +228,21 @@ describe('stage: hover and events', () => {
     const { stage, push } = await setup({ hover: false })
     stage.add(box(0, 0))
     push(pinchAt(img(0, 0), 'open'))
+    expect(stage.hovered).toBeNull()
+  })
+
+  it('shows no hover while engage mode has nobody in control, and drops it when control ends', async () => {
+    const { kit, stage, push } = await setup({}, { engage: true })
+    const a = box(-2, 0)
+    stage.add(a)
+    push(pinchAt(img(-2, 0), 'open'))
+    push(pinchAt(img(-2, 0), 'open'))
+    expect(stage.hovered).toBeNull()
+    kit.engage()
+    push(pinchAt(img(-2, 0), 'open'))
+    expect(stage.hovered).toBe(a)
+    kit.disengage()
+    push(pinchAt(img(-2, 0), 'open'))
     expect(stage.hovered).toBeNull()
   })
 })

@@ -4,6 +4,17 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/). While the version is `0.x`, minor releases may include breaking changes.
 
+## [Unreleased]
+
+### Added
+
+- **Engage mode** (`engage` option, off by default): hands act only after someone takes control by holding an open hand still (0.6 s), and let go once no hand has been in view for 1.5 s. Until then gestures, interactions, swipes, recorded motions and stage hover stay silent; frames keep arriving. `kit.engaged`, `kit.engage()`, `kit.disengage()`, `kit.setEngage()`, events `engage:start`, `engage:end` (with a `reason`) and `engage:progress`. `handOverlay` draws hands faint and fills a ring around the palm while the wake gesture is held (`engageFeedback: false` turns it off). React: the provider's `engage` prop (updates live) and `useEngaged()`.
+- The example playground has a "Hold to start" switch.
+
+### Known limitations
+
+- Engage mode's defaults (`holdMs`, `maxSpeed`, `releaseAfterMs`) have not been tried on a real webcam yet.
+
 ## [0.1.0-beta.0] - 2026-12-19
 
 First beta. Published under the `next` npm tag. The example app has a new interface (no change to the library API).

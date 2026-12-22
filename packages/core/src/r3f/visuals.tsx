@@ -10,7 +10,7 @@ import { AirHandsContext, useSyncViewportAspect } from './provider'
 export type HandOverlayProps = Omit<HandOverlayOptions, 'camera'>
 
 /** A glowing 3D skeleton of the tracked hands. Place inside <Canvas>. */
-export function HandOverlay({ depth, color, activeColor, pointSize }: HandOverlayProps) {
+export function HandOverlay({ depth, color, activeColor, pointSize, engageFeedback }: HandOverlayProps) {
   const ctx = useContext(AirHandsContext)
   if (!ctx) throw new Error('airhands/r3f: <HandOverlay> must be inside <AirHandsProvider>.')
   const camera = useThree((s) => s.camera)
@@ -20,9 +20,9 @@ export function HandOverlay({ depth, color, activeColor, pointSize }: HandOverla
 
   useEffect(() => {
     if (!kit) return
-    const overlay = handOverlay(kit, scene, { camera, depth, color, activeColor, pointSize })
+    const overlay = handOverlay(kit, scene, { camera, depth, color, activeColor, pointSize, engageFeedback })
     return () => overlay.dispose()
-  }, [kit, scene, camera, depth, color, activeColor, pointSize])
+  }, [kit, scene, camera, depth, color, activeColor, pointSize, engageFeedback])
 
   return null
 }

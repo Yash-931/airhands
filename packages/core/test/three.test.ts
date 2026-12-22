@@ -1,6 +1,6 @@
-import { BoxGeometry, Color, Group, Object3D, PerspectiveCamera, Points, Scene, ShaderMaterial, Vector3, type BufferAttribute } from 'three'
+import { BoxGeometry, Color, Group, Object3D, PerspectiveCamera, Points, Scene, ShaderMaterial, Vector3, type BufferAttribute, type Line, type PointsMaterial } from 'three'
 import { describe, expect, it } from 'vitest'
-import { AirHands, createViewMapper } from '../src'
+import { AirHands, createViewMapper, palmCenter } from '../src'
 import { control, createHologram, depthOf, handOverlay, hologramMaterial, screenToWorld, videoBackground } from '../src/three'
 import { MockSource, makeFrame, makeHand } from '../src/testing'
 
@@ -166,6 +166,43 @@ describe('handOverlay()', () => {
 
     overlay.dispose()
     expect(scene.children).not.toContain(overlay.group)
+  })
+
+  it('in engage mode, draws hands faint and fills a ring around the palm while the wake gesture is held', async () => {
+    const source = new MockSource()
+    const kit = await AirHands.start({ source, smoothing: false, engage: { holdMs: 200 } })
+    const scene = new Group()
+    const overlay = handOverlay(kit, scene, { camera, depth: 3 })
+    let t = 0
+    const push = () => source.push(makeFrame((t += 20), makeHand('open')))
+
+    for (let i = 0; i < 6; i++) push() // the first frame only measures; five more fill half the ring
+    const ring = overlay.group.getObjectByName('airhands-engage-ring')!
+    expect(ring.visible).toBe(true)
+    const fill = ring.children[1] as Line
+    expect(fill.geometry.drawRange.count).toBe(33) // half of 64 steps, plus the starting point
+    const palm = palmCenter(makeHand('open'))
+    expect(ring.position.distanceTo(screenToWorld(camera, palm.x, palm.y, 3))).toBeLessThan(1e-9)
+    const points = overlay.group.children[0]!.children.find((c) => (c as Points).isPoints) as Points
+    expect((points.material as PointsMaterial).opacity).toBeCloseTo(0.3, 9)
+
+    for (let i = 0; i < 6; i++) push()
+    expect(kit.engaged).toBe(true)
+    expect(ring.visible).toBe(false)
+    expect((points.material as PointsMaterial).opacity).toBe(1)
+
+    overlay.dispose()
+    expect(scene.children).not.toContain(overlay.group)
+  })
+
+  it('engageFeedback: false keeps hands at full brightness and draws no ring', async () => {
+    const source = new MockSource()
+    const kit = await AirHands.start({ source, smoothing: false, engage: true })
+    const overlay = handOverlay(kit, new Group(), { camera, engageFeedback: false })
+    for (let t = 20; t <= 300; t += 20) source.push(makeFrame(t, makeHand('open')))
+    expect(overlay.group.getObjectByName('airhands-engage-ring')).toBeUndefined()
+    const points = overlay.group.children[0]!.children.find((c) => (c as Points).isPoints) as Points
+    expect((points.material as PointsMaterial).opacity).toBe(1)
   })
 })
 

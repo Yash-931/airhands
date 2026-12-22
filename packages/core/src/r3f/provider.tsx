@@ -2,7 +2,17 @@ import { useThree } from '@react-three/fiber'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode, type RefObject } from 'react'
 import { AirHands, type AirHandsOptions } from '../airhands'
 import type { GesturePhase, GestureEvent } from '../gestures/engine'
-import type { ExplodeEvent, GrabEvent, MotionEvent, RotateEvent, ScaleEvent, SwipeDirection, SwipeEvent } from '../interactions/types'
+import type {
+  EngageEvent,
+  EngageProgressEvent,
+  ExplodeEvent,
+  GrabEvent,
+  MotionEvent,
+  RotateEvent,
+  ScaleEvent,
+  SwipeDirection,
+  SwipeEvent,
+} from '../interactions/types'
 import type { AirHandsEvent } from '../airhands'
 import type { InputSource } from '../types'
 
@@ -105,6 +115,14 @@ export function AirHandsProvider({ video, source, enabled = true, onReady, onErr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kit, view?.fit, view?.aspect, view?.imageAspect, zoneKey])
 
+  // ...and to `engage` (turning it on or off, or new options).
+  const engage = options.engage
+  const engageKey = engage === undefined ? '' : JSON.stringify(engage)
+  useEffect(() => {
+    if (kit && engage !== undefined) kit.setEngage(engage)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kit, engageKey])
+
   const value = useMemo(() => ({ kit, status, error, aspect }), [kit, status, error])
   return <AirHandsContext.Provider value={value}>{children}</AirHandsContext.Provider>
 }
@@ -145,6 +163,22 @@ export function useAirHandsStatus(): { status: AirHandsStatus; error: Error | nu
 }
 
 /**
+ * Whether hands control the scene (see the provider's `engage` prop): for "hold an open hand to
+ * start" hints. Always `true` once tracking runs without engage mode; `false` while it starts.
+ */
+export function useEngaged(): boolean {
+  const kit = useAirHands()
+  const [engaged, setEngaged] = useState(false)
+  useEffect(() => {
+    if (!kit) return setEngaged(false)
+    setEngaged(kit.engaged)
+    const offs = [kit.on('engage:start', () => setEngaged(true)), kit.on('engage:end', () => setEngaged(false))]
+    return () => offs.forEach((off) => off())
+  }, [kit])
+  return engaged
+}
+
+/**
  * Subscribe to a gesture or interaction event for the life of the component.
  * The callback can close over fresh state; it does not cause resubscription.
  *
@@ -157,6 +191,8 @@ export function useGesture(event: `scale:${GesturePhase}`, cb: (e: ScaleEvent) =
 export function useGesture(event: `explode:${GesturePhase}`, cb: (e: ExplodeEvent) => void): void
 export function useGesture(event: 'swipe' | `swipe:${SwipeDirection}`, cb: (e: SwipeEvent) => void): void
 export function useGesture(event: 'motion' | `motion:${string}`, cb: (e: MotionEvent) => void): void
+export function useGesture(event: 'engage:start' | 'engage:end', cb: (e: EngageEvent) => void): void
+export function useGesture(event: 'engage:progress', cb: (e: EngageProgressEvent) => void): void
 export function useGesture(event: '*', cb: (e: AirHandsEvent) => void): void
 export function useGesture(event: string, cb: (e: GestureEvent) => void): void
 export function useGesture(event: string, cb: (e: never) => void): void {

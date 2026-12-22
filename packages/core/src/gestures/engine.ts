@@ -83,6 +83,11 @@ export class GestureEngine {
     return this.defs.has(name)
   }
 
+  /** The gesture registered under `name`, with its defaults filled in. */
+  definition(name: string): Readonly<GestureDefinition> | undefined {
+    return this.defs.get(name)
+  }
+
   on(event: string, cb: (e: GestureEvent) => void): () => void {
     return this.emitter.on(event, cb)
   }

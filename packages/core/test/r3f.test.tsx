@@ -4,7 +4,7 @@ import { StrictMode, createRef, type ReactElement } from 'react'
 import { BoxGeometry, Group, Vector3, type Mesh, type Scene, type ShaderMaterial } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { buildMotionTemplate, motionShape, buildTemplate, extractPose, palmCenter, pinchPoint, type AirHands, type Vec2 } from '../src'
-import { AdaptiveQuality, HandOverlay, Hologram, AirHandsProvider, Interactive, Model, Stage, VideoBackground, useCustomGesture, useCustomMotion, useGesture, useGestureRecorder, useAirHands, useAirHandsStatus, type GestureRecorder } from '../src/r3f'
+import { AdaptiveQuality, HandOverlay, Hologram, AirHandsProvider, Interactive, Model, Stage, VideoBackground, useCustomGesture, useCustomMotion, useEngaged, useGesture, useGestureRecorder, useAirHands, useAirHandsStatus, type GestureRecorder } from '../src/r3f'
 import type { LoadedModel } from '../src/three'
 import { makeGlb } from './glb'
 import { MockSource, makeFrame, makeHand, type Pose } from '../src/testing'
@@ -251,6 +251,39 @@ describe('<Stage> and <Interactive>', () => {
 
   it('<Stage> throws a clear error outside the provider', async () => {
     await expect(ReactThreeTestRenderer.create(<Stage />)).rejects.toThrow(/AirHandsProvider/)
+  })
+})
+
+describe('engage mode', () => {
+  it('useEngaged follows the wake gesture, and the provider engage prop updates live', async () => {
+    const seen: boolean[] = []
+    function Probe() {
+      seen.push(useEngaged())
+      return null
+    }
+    const source = new CountingSource()
+    const tree = (engage: boolean | { holdMs: number }) => (
+      <AirHandsProvider source={source} engage={engage} {...providerProps}>
+        <Probe />
+      </AirHandsProvider>
+    )
+    const renderer = await ReactThreeTestRenderer.create(tree({ holdMs: 100 }))
+    await settle()
+    expect(seen.at(-1)).toBe(false)
+
+    let t = 0
+    await act(async () => {
+      for (let i = 0; i < 5; i++) source.push(makeFrame((t += 40), at(CENTER, 'open')))
+    })
+    expect(seen.at(-1)).toBe(true)
+
+    await renderer.update(tree(false)) // engage mode off: hands keep control
+    await settle()
+    expect(seen.at(-1)).toBe(true)
+    await renderer.update(tree({ holdMs: 100 })) // on again: nobody in control until the gesture
+    await settle()
+    expect(seen.at(-1)).toBe(false)
+    expect(source.starts).toBe(1) // live changes, no restart
   })
 })
 

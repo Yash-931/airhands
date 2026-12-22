@@ -22,7 +22,7 @@ That's the whole integration. Hand tracking runs fully in the browser; video nev
 
 > **Status: beta (0.x).** The API can still change between minor releases, and the defaults were tuned on one webcam. See [Known limits](#known-limits) and the [changelog](CHANGELOG.md).
 
-**Contents:** [Install](#install) · [Quick start](#quick-start) · [Defaults](#defaults) · [Override anything](#override-anything) · [three.js](#threejs-adapter-airhandsthree) · [React Three Fiber](#react-three-fiber-airhandsr3f) · [Your own gestures](#your-own-gestures-record-by-example) · [Motion gestures](#motion-gestures-swipes-and-recorded-movements) · [Exploded view](#exploded-view-take-it-apart) · [Models](#your-own-3d-models-gltf--glb) · [Performance](#performance) · [Camera and view](#camera-video-background-and-reach) · [Testing](#testing-without-a-camera) · [Options](#options) · [Browser support](#browser-support) · [Privacy](#privacy-and-network-requests) · [Troubleshooting](#troubleshooting) · [Known limits](#known-limits)
+**Contents:** [Install](#install) · [Quick start](#quick-start) · [Defaults](#defaults) · [Override anything](#override-anything) · [Engage mode](#engage-mode-take-control-on-purpose) · [three.js](#threejs-adapter-airhandsthree) · [React Three Fiber](#react-three-fiber-airhandsr3f) · [Your own gestures](#your-own-gestures-record-by-example) · [Motion gestures](#motion-gestures-swipes-and-recorded-movements) · [Exploded view](#exploded-view-take-it-apart) · [Models](#your-own-3d-models-gltf--glb) · [Performance](#performance) · [Camera and view](#camera-video-background-and-reach) · [Testing](#testing-without-a-camera) · [Options](#options) · [Browser support](#browser-support) · [Privacy](#privacy-and-network-requests) · [Troubleshooting](#troubleshooting) · [Known limits](#known-limits)
 
 ## Install
 
@@ -143,7 +143,30 @@ kit.use({
 })
 ```
 
-A plugin with the same name as a preset replaces it. Don't name custom gestures or plugins `grab`, `rotate`, `scale`, `explode` or `swipe`.
+A plugin with the same name as a preset replaces it. Don't name custom gestures or plugins `grab`, `rotate`, `scale`, `explode`, `swipe` or `engage`. In [engage mode](#engage-mode-take-control-on-purpose) frames keep arriving while nobody is in control, so a plugin that acts on frames directly should check `kit.engaged`.
+
+## Engage mode (take control on purpose)
+
+Without it, every hand in view is live input, so reaching for a mug can grab an object. With `engage` on, hands do nothing until someone holds an open hand still for a moment, and control ends once no hand has been in view for 1.5 s:
+
+```ts
+const kit = await AirHands.start({ video, engage: true })
+
+kit.on('engage:start', () => (hint.hidden = true))                // someone took control
+kit.on('engage:end', () => (hint.hidden = false))                 // they let go
+kit.on('engage:progress', (e) => drawRing(e.position, e.progress)) // 0..1 while the hand is held
+```
+
+While nobody is in control, gestures, interactions, swipes, recorded motions and stage hover stay silent. Frames still arrive (`kit.onFrame`, `kit.frame`), so overlays keep drawing the hands: `handOverlay` draws them faint and fills a ring around the palm while the hand is held. Recording (`kit.record`, `kit.recordMotion`) works either way.
+
+| | |
+| --- | --- |
+| `engage: { gesture, holdMs, maxSpeed, releaseAfterMs }` | The pose that takes control (default `'open'`; a built-in or your own from `kit.gesture`), how long to hold it (600 ms), how still the palm must be (0.3 image heights per second), and how long without a hand before letting go (1500 ms). |
+| `kit.engaged` | Whether hands are in control. Always `true` with engage mode off. |
+| `kit.engage()` / `kit.disengage()` | Take or release control from code: a Start button, or your own release gesture (`kit.on('thumbs-down:start', () => kit.disengage())`). After letting go, a hand still showing the pose has to leave it and form it again. |
+| `kit.setEngage(true \| false \| options)` | Turn engage mode on or off while running. |
+
+`engage:start` and `engage:end` carry a `reason`: `'gesture'`, `'manual'` (your own call) or `'lost'` (no hand in view). `engage:progress` carries `progress`, `handedness` and the palm `position` in viewport space. In React: the provider's `engage` prop and `useEngaged()` (see below).
 
 ## three.js adapter (`airhands/three`)
 
@@ -258,15 +281,16 @@ useGesture('fist:start', () => reset())        // any component under the provid
 
 | | |
 | --- | --- |
-| `<AirHandsProvider video source enabled onReady onError {...options}>` | Starts tracking and shares it. Takes every `AirHands.start` option (`presets`, `smoothing`, `camera`...). Put it **outside** `<Canvas>`. `enabled={false}` waits (e.g. for a Start button, so the camera prompt is user-initiated). Options are read when tracking starts; change `key` or toggle `enabled` to apply new ones. |
+| `<AirHandsProvider video source enabled onReady onError {...options}>` | Starts tracking and shares it. Takes every `AirHands.start` option (`presets`, `smoothing`, `camera`...). Put it **outside** `<Canvas>`. `enabled={false}` waits (e.g. for a Start button, so the camera prompt is user-initiated). Options are read when tracking starts; change `key` or toggle `enabled` to apply new ones (`view` and `engage` update live). |
 | `useAirHands()` / `useAirHandsStatus()` | The `AirHands` instance (`null` while starting) / `{ status: 'idle' \| 'starting' \| 'ready' \| 'error', error }` for loading and permission UI. |
+| `useEngaged()` | With the provider's `engage` prop: `true` while hands are in control, for "hold an open hand to start" hints. |
 | `useGesture(event, cb)` | Subscribe to any gesture or interaction event (`'pinch:start'`, `'grab:update'`, `'*'`). Typed like `kit.on`; `cb` may close over fresh state. |
 | `<Stage {...StageOptions}>` | Inside `<Canvas>`. Creates the hit-testing stage (`pickRadius`, `hover`, default `minScale`/`maxScale`...). Also keeps two-hand scale/roll aware of the viewport aspect ratio, so you don't pass `aspect`. |
 | `<Interactive glow gestures onHoverChange onSelect onRelease {...groupProps}>` | A `<group>` that responds to gestures under the hand. `gestures` takes the per-object options (`{ translate, rotate, scale, roll, minScale, maxScale }`); it is one prop because `scale` already means the group's scale. `glow` brightens `<Hologram>`s on hover/held. The ref is the group. |
 | `<Hologram geometry color edgeAngle ...>` | The hologram look for any geometry. |
 | `<Model src look size ... onLoad onError>` / `useModel(src, options)` | Load and render a glTF/GLB (File, Blob, URL, bytes); frees it on unmount or when `src` changes. Group props (`position`...) apply. |
 | `<AdaptiveQuality min max targetFps />` | Adaptive Canvas resolution, inside `<Canvas>`. |
-| `<HandOverlay depth color>` | Glowing 3D hands. |
+| `<HandOverlay depth color engageFeedback>` | Glowing 3D hands. In engage mode they are faint until someone takes control, with a ring filling around the palm meanwhile (`engageFeedback={false}` turns that off). |
 | `<VideoBackground video fit mirror>` | The webcam as the scene backdrop (inside `<Canvas>`). Pair with `<AirHandsProvider view={{ fit: 'cover' }}>`; changing the provider's `view` updates tracking live. |
 | `useStage()` | The underlying `Stage` (`hovered`, `selected`, `on(...)`), for custom behavior. |
 
@@ -478,6 +502,7 @@ AirHands.start({
   builtins: true,                         // pinch/fist/open/point
   presets: true,                          // grab/rotate/scale, or false, or per-preset options
   stabilizeHandedness: true,              // keep each hand's Left/Right label steady (see below), or false
+  engage: false,                          // true or options: hands act only after someone takes control (see "Engage mode")
   plugins: [],
   lostGraceMs: 150,                       // keep gestures alive through tracking dropouts
 })
@@ -531,7 +556,7 @@ Hand trackers sometimes call one hand "Left" for a frame and "Right" the next, o
 - An "OK sign" pinch can also register partly as `open`; disambiguate in your handler or redefine a gesture.
 - Gesture thresholds are tuned for a front webcam at arm's length at 4:3; use `camera: { minConfidence }` and `kit.gesture(...)` to adapt.
 - Hit-testing raycasts against meshes only (not lines or points), and uses the camera you pass in; it assumes the scene is rendered full-viewport.
-- Early software (0.x): the API may still change. Swipe, motion, push/pull and throw defaults were tuned on one webcam; expect to adjust them (every one is an option). Not yet: WebXR / headsets, finger-level motion gestures, and depth from anything but apparent hand size.
+- Early software (0.x): the API may still change. Swipe, motion, push/pull and throw defaults were tuned on one webcam, and the engage mode defaults have not been tried on a real webcam yet; expect to adjust them (every one is an option). Not yet: WebXR / headsets, finger-level motion gestures, and depth from anything but apparent hand size.
 
 ## Contributing
 

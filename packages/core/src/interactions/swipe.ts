@@ -37,6 +37,8 @@ export function swipePlugin({
       const blockedUntil = new Map<Handedness, number>()
 
       const off = kit.onImageFrame((frame) => {
+        // Engage mode: no movement counts until someone has taken control.
+        if (!kit.engaged) return history.clear()
         const aspect = frame.size ? frame.size.width / frame.size.height : 4 / 3
         for (const h of HANDS) {
           const hand = frame.hands.find((x) => x.handedness === h)

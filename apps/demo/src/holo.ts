@@ -244,6 +244,23 @@ async function begin(source?: InputSource) {
   reach.addEventListener('input', applyView)
   applyView()
 
+  // Engage mode: hands do nothing until someone holds an open hand still (the overlay fills a ring
+  // around the palm meanwhile), and let go once no hand has been in view for a moment.
+  const engageBox = $<HTMLInputElement>('engage')
+  const controlEl = $('control')
+  const showControl = () => {
+    controlEl.hidden = !engageBox.checked
+    controlEl.textContent = kit!.engaged ? 'In control. Take your hands out of view to let go.' : 'Hold an open hand still to take control.'
+  }
+  const applyEngage = () => {
+    kit!.setEngage(engageBox.checked)
+    showControl()
+  }
+  engageBox.addEventListener('change', applyEngage)
+  kit.on('engage:start', showControl)
+  kit.on('engage:end', showControl)
+  applyEngage() // the browser may bring the box back ticked after a reload
+
   // Throwing physics is an SDK option that is off unless you ask for it; this box flips it at runtime.
   const inertiaBox = $<HTMLInputElement>('inertia')
   inertiaBox.addEventListener('change', () => stage.configure({ inertia: inertiaBox.checked }))
