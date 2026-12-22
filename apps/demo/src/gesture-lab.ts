@@ -219,8 +219,8 @@ function renderMap() {
   const options = (current: string, none: boolean) =>
     [...(none ? ['none', ...momentEvents] : []), ...gestureNames].map((g) => `<option value="${g}" ${g === current ? 'selected' : ''}>${g}</option>`).join('')
   mapEl.innerHTML =
-    PRESET_ACTIONS.map((a) => `<div class="what">${a.label}<small>${a.hint}</small></div><select data-id="${a.id}">${options(mapping[a.id]!, false)}</select>`).join('') +
-    Object.entries(EVENT_ACTIONS).map(([id, a]) => `<div class="what">${a.label}<small>${a.hint ?? 'fires once'}</small></div><select data-id="${id}">${options(mapping[id]!, true)}</select>`).join('')
+    PRESET_ACTIONS.map((a) => `<div class="what">${a.label}<small>${a.hint}</small></div><select data-id="${a.id}" aria-label="Gesture for ${a.label}">${options(mapping[a.id]!, false)}</select>`).join('') +
+    Object.entries(EVENT_ACTIONS).map(([id, a]) => `<div class="what">${a.label}<small>${a.hint ?? 'fires once'}</small></div><select data-id="${id}" aria-label="Gesture for ${a.label}">${options(mapping[id]!, true)}</select>`).join('')
   mapEl.querySelectorAll('select').forEach((sel) =>
     sel.addEventListener('change', () => {
       mapping[sel.dataset.id!] = sel.value

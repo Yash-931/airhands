@@ -40,8 +40,8 @@ export function mountRecorder(kit: AirHands, root: HTMLElement, onChange: (templ
   }
   root.classList.add('rp')
   root.innerHTML = `
-    <div class="rec"><select class="kind"><option value="pose">pose</option><option value="motion">motion</option></select><input class="name" placeholder="name, e.g. peace" maxlength="24" /><button class="record">Record</button></div>
-    <div class="status"></div>
+    <div class="rec"><select class="kind" aria-label="Record a pose or a motion"><option value="pose">pose</option><option value="motion">motion</option></select><input class="name" aria-label="Gesture name" placeholder="name, e.g. peace" maxlength="24" /><button class="record">Record</button></div>
+    <div class="status" role="status"></div>
     <div class="progress"><i></i></div>
     <div class="list"></div>
     <div class="rec"><button class="ghost not" title="Poses: record a pose that must NOT match the selected gesture. Motions: add one more repetition.">+ more</button><button class="ghost export">Copy JSON</button><button class="ghost import">Paste JSON</button></div>`

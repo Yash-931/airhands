@@ -336,7 +336,7 @@ async function start(source?: InputSource) {
   }
   $('start').hidden = true
   resizeCanvas()
-  banner.textContent = 'Pick a scenario on the right'
+  banner.textContent = 'Pick a scenario to run' // beside the view on wide screens, below it on phones
   if (!source) {
     const track = (video.srcObject as MediaStream | null)?.getVideoTracks()[0]
     cameraLabel = track?.label ?? ''

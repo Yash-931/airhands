@@ -35,6 +35,11 @@
       .kv { color: var(--mute); font-size: 12px; } .kv b { color: var(--bone); font-weight: normal; }
       .help { color: var(--mute); font-size: 12px; }
       #status { color: var(--mute); max-width: 80%; text-align: center; } #status.err { color: var(--bad); }
+      /* Phones and narrow windows: one column, the scenarios below the camera view. */
+      @media (max-width: 720px) {
+        main { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; }
+        h1 small { display: block; margin: 2px 0 0; }
+      }
     </style>
   </head>
   <body>
@@ -48,7 +53,7 @@
           <div class="overlay" id="start">
             <button id="startCam">Start camera</button>
             <button id="startMock" class="ghost">Synthetic hand (no camera)</button>
-            <div id="status">Nothing leaves this browser.</div>
+            <div id="status" role="status">Nothing leaves this browser.</div>
           </div>
         </div>
         <section style="margin-top:16px">
@@ -64,7 +69,7 @@
       </div>
       <div>
         <section>
-          <h2>2 · Scenarios (click to run: 3 s countdown, then do it)</h2>
+          <h2>2 · Scenarios (pick one: 3 s countdown, then do it)</h2>
           <div class="help" style="margin-bottom:8px">Hold the pose steadily and naturally. For swipes, pause between each.</div>
           <div class="grid" id="scenarios"></div>
         </section>

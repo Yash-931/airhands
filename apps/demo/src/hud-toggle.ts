@@ -32,7 +32,11 @@ export function installHudToggle(selector = '.hud'): void {
 
   const apply = () => {
     if (!hud) return
+    // Closing the panel with focus inside it (H key) would drop focus on the page: keep it on the handle.
+    if (hidden && hud.contains(document.activeElement)) button.focus()
     hud.classList.toggle('hud-hidden', hidden)
+    // A hidden panel is only moved off-screen, so without this Tab would still walk through its invisible controls.
+    hud.inert = hidden
     // The handle sits on the panel's right edge while it is open, and on the screen's left edge when it is not.
     button.style.left = hidden ? '0px' : `${hud.offsetLeft + hud.offsetWidth}px`
     button.textContent = hidden ? '›' : '‹'

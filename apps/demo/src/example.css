@@ -19,7 +19,7 @@
   --line-2: rgba(236, 232, 224, .2);
   --bone: #ece8e0;
   --mute: #8d9097;
-  --faint: #5d6169;
+  --faint: #7f838b; /* 4.6:1 or better on every panel and input background (WCAG AA for small text) */
   --live: #22d3ee;
   --warn: #f0b429;
   --bad: #f2766b;

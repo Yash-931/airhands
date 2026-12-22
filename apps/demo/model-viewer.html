@@ -19,7 +19,7 @@
       </header>
       <section class="panel">
         <h2>Model</h2>
-        <div class="help" id="info">Drop a <b>.glb</b> or <b>.gltf</b> anywhere, or:</div>
+        <div class="help" id="info" role="status">Drop a <b>.glb</b> or <b>.gltf</b> anywhere, or:</div>
         <div class="row"><button id="pick">Choose file…</button><button id="sample" class="ghost">Sample reactor</button></div>
         <label><input type="checkbox" id="look" checked /> Hologram look <span class="k">off keeps original materials</span></label>
       </section>
@@ -63,7 +63,7 @@
           <button id="startCam">Start camera</button>
           <button id="startMock" class="ghost">Use a synthetic hand</button>
         </div>
-        <div id="status">Loads a 10 MB hand-tracking model on first start. Video never leaves this browser.</div>
+        <div id="status" role="status">Loads a 10 MB hand-tracking model on first start. Video never leaves this browser.</div>
       </div>
     </div>
     <script type="module" src="/src/model-viewer.ts"></script>

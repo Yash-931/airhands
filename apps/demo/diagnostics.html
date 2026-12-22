@@ -49,6 +49,11 @@
       .grow button { padding: 0 7px; border-color: var(--line); color: var(--mute); }
       .hint { position: absolute; left: 10px; bottom: 8px; font-size: 11px; color: var(--mute); }
       .hint b { color: var(--live); font-weight: normal; }
+      /* Phones and narrow windows: one column, the readouts below the camera view. */
+      @media (max-width: 720px) {
+        main { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; }
+        h1 small { display: block; margin: 2px 0 0; }
+      }
     </style>
   </head>
   <body>
@@ -62,7 +67,7 @@
         <div class="overlay" id="start">
           <button id="startCam">Start camera</button>
           <button id="startMock" class="ghost">Run without camera (synthetic hand)</button>
-          <div id="status">Loads the MediaPipe model (~10 MB) on first start.</div>
+          <div id="status" role="status">Loads the MediaPipe model (~10 MB) on first start.</div>
         </div>
       </div>
       <aside>

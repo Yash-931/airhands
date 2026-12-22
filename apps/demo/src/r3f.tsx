@@ -151,8 +151,12 @@ function Scene({ video, ar, inertia, models, trash, onTrash, onRemove }: ScenePr
 
 function Status() {
   const { status, error } = useAirHandsStatus()
-  if (status === 'error') return <div className="err">Could not start: {error?.message}</div>
-  return <div>{status === 'starting' ? 'Loading model and requesting camera…' : status}</div>
+  // One element that stays mounted, so screen readers announce each change.
+  return (
+    <div role="status" className={status === 'error' ? 'err' : undefined}>
+      {status === 'error' ? `Could not start: ${error?.message}` : status === 'starting' ? 'Loading model and requesting camera…' : status}
+    </div>
+  )
 }
 
 function App() {
