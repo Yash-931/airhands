@@ -1,9 +1,11 @@
-import { Canvas } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BoxGeometry, CylinderGeometry, IcosahedronGeometry, SphereGeometry, TorusGeometry, TorusKnotGeometry, type BufferGeometry, type Group } from 'three'
+import { BoxGeometry, CylinderGeometry, IcosahedronGeometry, SphereGeometry, TorusGeometry, TorusKnotGeometry, type BufferGeometry, type Group, type PerspectiveCamera } from 'three'
 import { AdaptiveQuality, HandOverlay, Hologram, AirHandsProvider, Interactive, Model, Stage, VideoBackground, useGesture, useAirHandsStatus, useStage } from 'airhands/r3f'
+import { createFraming } from './framing'
 import { installHudToggle } from './hud-toggle'
+import { playgroundLayout, type BuiltIn } from './playground-layout'
 
 installHudToggle() // the panel is rendered by React; the handle appears when it does
 
@@ -45,17 +47,24 @@ function ResetOnPoint({ groups }: { groups: React.RefObject<(Group | null)[]> })
 interface DroppedModel {
   id: number
   file: File
-  x: number
+  /** -0.5..0.5: where along the layout's drop area it appears. */
+  spread: number
 }
 
-const SHAPES = [
-  { color: '#22d3ee', x: -2.4, make: () => new TorusKnotGeometry(0.7, 0.23, 200, 28) },
-  { color: '#e879f9', x: 0, make: () => new IcosahedronGeometry(0.95, 1) },
-  { color: '#fbbf24', x: 2.4, make: () => new TorusGeometry(0.75, 0.28, 24, 64) },
+const SHAPES: { name: BuiltIn; color: string; make: () => BufferGeometry }[] = [
+  { name: 'knot', color: '#22d3ee', make: () => new TorusKnotGeometry(0.7, 0.23, 200, 28) },
+  { name: 'icosahedron', color: '#e879f9', make: () => new IcosahedronGeometry(0.95, 1) },
+  { name: 'torus', color: '#fbbf24', make: () => new TorusGeometry(0.75, 0.28, 24, 64) },
 ]
 
-/** Where each registered object lives: the three shapes, then the reactor. */
-const HOMES: [number, number, number][] = [...SHAPES.map((s): [number, number, number] => [s.x, 0, 0]), [0, 1.55, 0]]
+/** Keeps the objects clear of the panel and inside narrow screens (see framing.ts). */
+function Framing({ halfWidth, halfHeight }: { halfWidth: number; halfHeight: number }) {
+  const camera = useThree((s) => s.camera) as PerspectiveCamera
+  const framing = useMemo(() => createFraming(camera), [camera])
+  framing.fit(halfWidth, halfHeight) // during render, so the very first frame is already framed
+  useFrame(() => framing.update())
+  return null
+}
 
 /** The whole 3D scene. Everything airhands-specific is <Stage>, <Interactive>, <HandOverlay>. */
 interface TrashState {
@@ -92,10 +101,18 @@ function Scene({ video, ar, inertia, models, trash, onTrash, onRemove }: ScenePr
   const geometries = useMemo(() => SHAPES.map((s) => s.make()), [])
   const groups = useRef<(Group | null)[]>([])
 
+  // A row with the reactor above, or two by two where the room beside the panel is narrow (phones).
+  // Reading the size re-renders this when the window changes, which can switch the layout.
+  useThree((s) => s.size)
+  const layout = playgroundLayout()
+  /** Where each registered object lives: the three shapes, then the reactor. */
+  const homes: [number, number, number][] = [...SHAPES.map((s) => layout.homes[s.name]), layout.homes.reactor].map(([x, y]) => [x, y, 0])
+  const drop = layout.drop
+
   // Raw gesture events are one hook away: point to reset everything.
   useGesture('point:start', () => {
     groups.current.forEach((g, i) => {
-      g?.position.set(...(HOMES[i] ?? [0, 0, 0]))
+      g?.position.set(...(homes[i] ?? [0, 0, 0]))
       g?.rotation.set(0, 0, 0)
       g?.scale.setScalar(1)
     })
@@ -106,14 +123,15 @@ function Scene({ video, ar, inertia, models, trash, onTrash, onRemove }: ScenePr
       <color attach="background" args={['#02050a']} />
       <ambientLight intensity={0.6} />
       <directionalLight position={[3, 4, 5]} intensity={2.2} />
+      <Framing halfWidth={layout.halfWidth} halfHeight={layout.halfHeight} />
       <Stage minScale={0.4} maxScale={3} depth inertia={inertia}>
         <ResetOnPoint groups={groups} />
         {/* Two fists pulled apart take it apart: `explode` on the object's gestures. */}
-        <Interactive ref={(g) => void (groups.current[SHAPES.length] = g)} position={[0, 1.55, 0]} glow gestures={{ explode: true }}>
+        <Interactive ref={(g) => void (groups.current[SHAPES.length] = g)} position={homes[SHAPES.length]} glow gestures={{ explode: true }}>
           <Reactor />
         </Interactive>
         {SHAPES.map((s, i) => (
-          <Interactive key={s.color} ref={(g) => void (groups.current[i] = g)} position={[s.x, 0, 0]} glow>
+          <Interactive key={s.color} ref={(g) => void (groups.current[i] = g)} position={homes[i]} glow>
             <Hologram geometry={geometries[i]!} color={s.color} />
           </Interactive>
         ))}
@@ -121,7 +139,7 @@ function Scene({ video, ar, inertia, models, trash, onTrash, onRemove }: ScenePr
         {models.map((m) => (
           <Interactive
             key={m.id}
-            position={[m.x, -1.5, 0]}
+            position={[drop.x + m.spread * drop.spread, drop.y, drop.z]}
             glow
             gestures={{ explode: true }}
             onSelect={(i) => {
@@ -159,8 +177,42 @@ function Status() {
   )
 }
 
+/**
+ * The start screen stays up until tracking runs: while the model loads and the camera is asked for, and
+ * with the reason and a retry if that fails (otherwise the error would only show in the panel, which
+ * starts closed on phones).
+ */
+function StartScreen({ started, onStart }: { started: boolean; onStart: () => void }) {
+  const { status, error } = useAirHandsStatus()
+  if (started && status === 'ready') return null
+  const failed = started && status === 'error'
+  const busy = started && !failed
+  return (
+    <div className="center">
+      <div className="intro">
+        <i className="g g-pinch mark" />
+        <h2>React Three Fiber</h2>
+        <p>The playground as components: AirHandsProvider, Interactive and Model.</p>
+        <div className="actions">
+          <button className="primary" disabled={busy} onClick={onStart}>
+            {failed ? 'Try again' : 'Start camera'}
+          </button>
+        </div>
+        <div id="status" role="status" className={failed ? 'err' : undefined}>
+          {failed ? `Could not start: ${error?.message}` : busy ? 'Loading model and requesting camera…' : 'Loads a 10 MB hand-tracking model on first start. Video never leaves this browser.'}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Stable, so re-rendering the app never re-applies it over the framing's camera moves. */
+const CAMERA = { position: [0, 0, 5] as [number, number, number], fov: 50 }
+const MODEL_FILE = /\.(glb|gltf)$/i
+
 function App() {
   const video = useRef<HTMLVideoElement>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
   const [started, setStarted] = useState(false)
   const [ar, setAr] = useState(false)
   const [inertia, setInertia] = useState(false) // throwing physics: an SDK option, off unless asked for
@@ -169,12 +221,20 @@ function App() {
   const trash = useRef<HTMLDivElement>(null)
   const [trashState, setTrashState] = useState<TrashState>({ show: false, over: false })
 
+  const addModel = (file: File) => setModels((m) => [...m, { id: nextId.current++, file, spread: Math.random() - 0.5 }])
+  const start = () => {
+    if (!started) return setStarted(true)
+    // After a failure: switch the provider off, then on again, which starts it afresh.
+    setStarted(false)
+    setTimeout(() => setStarted(true))
+  }
+
   useEffect(() => {
     const over = (e: DragEvent) => e.preventDefault()
     const drop = (e: DragEvent) => {
       e.preventDefault()
-      const file = [...(e.dataTransfer?.files ?? [])].find((f) => /\.(glb|gltf)$/i.test(f.name))
-      if (file) setModels((m) => [...m, { id: nextId.current++, file, x: (Math.random() - 0.5) * 3.2 }])
+      const file = [...(e.dataTransfer?.files ?? [])].find((f) => MODEL_FILE.test(f.name))
+      if (file) addModel(file)
     }
     window.addEventListener('dragover', over)
     window.addEventListener('drop', drop)
@@ -187,7 +247,7 @@ function App() {
   return (
     <AirHandsProvider video={video} enabled={started} camera={{ width: 1280, height: 720 }} view={{ fit: ar ? 'cover' : 'stretch' }}>
       <div className="canvas">
-        <Canvas camera={{ position: [0, 0, 5], fov: 50 }} dpr={[1, 2]}>
+        <Canvas camera={CAMERA} dpr={[1, 2]}>
           <Scene video={video} ar={ar} inertia={inertia} models={models} trash={trash} onTrash={setTrashState} onRemove={(id) => setModels((ms) => ms.filter((m) => m.id !== id))} />
         </Canvas>
       </div>
@@ -210,8 +270,25 @@ function App() {
             <input type="checkbox" checked={inertia} onChange={(e) => setInertia(e.target.checked)} /> Throwing physics <span className="k">release while moving fast</span>
           </label>
         </section>
-        <section className="panel help">
-          Drop a <b>.glb</b> file on the page to add it. Pinch it and release over the bin to remove it.
+        <section className="panel">
+          <h2>Models</h2>
+          <div className="help">
+            Drop a <b>.glb</b> or <b>.gltf</b> file anywhere, or choose one. To remove one, pinch it and release over the bin.
+          </div>
+          <div className="row">
+            <button onClick={() => fileInput.current?.click()}>Choose file…</button>
+          </div>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".glb,.gltf,model/gltf-binary,model/gltf+json"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = '' // so choosing the same file again adds another copy
+              if (file && MODEL_FILE.test(file.name)) addModel(file)
+            }}
+          />
         </section>
         <section className="panel">
           <h2>Gestures</h2>
@@ -222,26 +299,16 @@ function App() {
             <li><i className="g g-point" /><div><b>Point</b><span>Resets.</span></div></li>
           </ul>
           <p className="help" style={{ margin: '14px 0 0' }}>
-            <a href="./">Plain three.js version</a>
+            <a className="link" href="./">
+              Plain three.js version
+            </a>
           </p>
         </section>
       </div>
       <div ref={trash} id="trash" hidden={!trashState.show} className={trashState.over ? 'over' : ''}>
         Release to remove
       </div>
-      {!started && (
-        <div className="center">
-          <div className="intro">
-            <i className="g g-pinch mark" />
-            <h2>React Three Fiber</h2>
-            <p>The playground as components: AirHandsProvider, Interactive and Model.</p>
-            <div className="actions">
-              <button className="primary" onClick={() => setStarted(true)}>Start camera</button>
-            </div>
-            <div id="status">Loads a 10 MB hand-tracking model on first start. Video never leaves this browser.</div>
-          </div>
-        </div>
-      )}
+      <StartScreen started={started} onStart={start} />
     </AirHandsProvider>
   )
 }

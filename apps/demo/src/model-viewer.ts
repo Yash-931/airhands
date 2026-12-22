@@ -1,10 +1,11 @@
 import { createStage, glow, handOverlay, loadModel, type ExplodeViewOptions, type LoadedModel } from 'airhands/three'
 import { makeFrame, makeHand } from 'airhands/testing'
-import { GridHelper, type Object3D } from 'three'
+import { Box3, GridHelper, type Object3D } from 'three'
 import { buildReactor } from './sample-reactor'
+import { aimAt, viewportOf } from './framing'
 import { $, createWorld, startKit } from './shell'
 
-const { renderer, scene, camera, quality, onFrame } = createWorld({ cameraZ: 5 })
+const { renderer, scene, camera, quality, framing, onFrame } = createWorld({ cameraZ: 5 })
 const grid = new GridHelper(24, 48, 0x12506a, 0x0a2233)
 grid.position.y = -2.4
 scene.add(grid)
@@ -45,9 +46,11 @@ const kit = await startKit(camera, (source) => {
   setInterval(() => {
     const sway = Math.sin(t / 350) * 0.05
     const phase = Math.floor(t / 3000) % 3
-    if (phase === 0) source.push(makeFrame(t, makeHand('open', { dx: 0.07 })))
-    else if (phase === 1) source.push(makeFrame(t, makeHand('pinch', { dx: 0.07 + sway, dy: sway })))
-    else source.push(makeFrame(t, makeHand('fist', { dx: 0.07 + sway })))
+    // On the model, just below its middle.
+    const { dx, dy } = aimAt(viewportOf(camera, scene.position))
+    if (phase === 0) source.push(makeFrame(t, makeHand('open', { dx: dx + 0.005, dy: dy + 0.095 })))
+    else if (phase === 1) source.push(makeFrame(t, makeHand('pinch', { dx: dx + 0.005 + sway, dy: dy + 0.095 + sway })))
+    else source.push(makeFrame(t, makeHand('fist', { dx: dx + 0.005 + sway, dy: dy + 0.095 })))
     t += 33
   }, 33)
 })
@@ -91,6 +94,9 @@ function setModel(object: Object3D, dispose: () => void, name: string, details: 
   }
   object.position.set(0, 0, 0)
   scene.add(object)
+  // Keep the whole model in view (10% spare for its front, which is nearer the camera than its middle).
+  const box = new Box3().setFromObject(object)
+  framing.fit(Math.max(-box.min.x, box.max.x) * 1.1, Math.max(-box.min.y, box.max.y) * 1.1)
   current = { object, dispose, name }
   info.textContent = `${name}: ${details}`
   applyParts()

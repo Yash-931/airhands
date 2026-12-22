@@ -2,9 +2,13 @@ import { fromTemplate } from 'airhands'
 import { createHologram, createStage, glow, handOverlay } from 'airhands/three'
 import { makeFrame, makeHand } from 'airhands/testing'
 import { BufferGeometry, Euler, Float32BufferAttribute, Group, LineBasicMaterial, LineLoop, Mesh, MeshBasicMaterial, SphereGeometry, TorusGeometry, Vector3, type Object3D } from 'three'
+import { aimAt, viewportOf } from './framing'
 import { $, createWorld, savedGestures, startKit } from './shell'
 
-const { scene, camera, onFrame } = createWorld({ cameraZ: 8.5 })
+const { scene, camera, onFrame, framing } = createWorld({ cameraZ: 8.5 })
+// Saturn's orbit (rings included) stays in view across the screen; up and down, the outer orbits may leave it, as on a wide screen.
+framing.fit(4.8, 3.7)
+const still = window.matchMedia('(prefers-reduced-motion: reduce)')
 const TILT = new Euler(-1.05, 0, 0.1) // look down on the orbits
 
 interface Body {
@@ -92,7 +96,7 @@ onFrame((dt) => {
       // Not held: spring back toward the orbit and the original size.
       b.object.position.lerp(orbitPoint(b, tmp), 0.12)
       b.object.scale.lerp(tmp.set(1, 1, 1), 0.1)
-      b.object.rotation.y += dt * 0.6
+      if (!still.matches) b.object.rotation.y += dt * 0.6
     }
     const goal = goals.get(b.object) ?? 0
     b.glow += (goal - b.glow) * 0.2
@@ -101,19 +105,22 @@ onFrame((dt) => {
   const sunGoal = goals.get(sunBody.object) ?? 0
   sunBody.glow += (sunGoal - sunBody.glow) * 0.2
   glow(sunBody.object, 0.25 + sunBody.glow)
-  if (!held.has(sunBody.object)) sunBody.object.rotation.y += dt * 0.2
+  if (!held.has(sunBody.object) && !still.matches) sunBody.object.rotation.y += dt * 0.2
 })
 
 // ── airhands ───────────────────────────────────────────────────────────────────
 const kit = await startKit(camera, (source) => {
-  // Scripted hand for camera-less runs: sweeps over the planets, pinching and dragging them.
+  // Scripted hand for camera-less runs: sweeps over the planets near the sun, pinching and dragging them.
   let t = 0
   setInterval(() => {
     const phase = Math.floor(t / 2500) % 3
     const sway = Math.sin(t / 350) * 0.05
-    if (phase === 0) source.push(makeFrame(t, makeHand('open', { dx: 0.1 + sway })))
-    else if (phase === 1) source.push(makeFrame(t, makeHand('pinch', { dx: 0.1 + sway, dy: sway })))
-    else source.push(makeFrame(t, makeHand('fist', { dx: 0.1, dy: sway })))
+    const sun = aimAt(viewportOf(camera, sunHome))
+    const dx = sun.dx + 0.035 // just right of and below the sun
+    const dy = sun.dy + 0.095
+    if (phase === 0) source.push(makeFrame(t, makeHand('open', { dx: dx + sway, dy })))
+    else if (phase === 1) source.push(makeFrame(t, makeHand('pinch', { dx: dx + sway, dy: dy + sway })))
+    else source.push(makeFrame(t, makeHand('fist', { dx, dy: dy + sway })))
     t += 33
   }, 33)
 })

@@ -10,6 +10,7 @@
   <body>
     <canvas id="gl"></canvas>
     <video id="cam" playsinline muted></video>
+    <input type="file" id="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden />
 
     <div class="hud">
       <header class="top">
@@ -31,8 +32,9 @@
       </section>
       <section class="panel">
         <h2>Models</h2>
-        <div class="help" id="drop" role="status">Drop a <b>.glb</b> or <b>.gltf</b> file anywhere. To remove one, pinch it and release over the bin.</div>
-        <label style="margin-top:10px"><input type="checkbox" id="dropLook" checked /> Hologram look <span class="k">off keeps original materials</span></label>
+        <div class="help" id="drop" role="status">Drop a <b>.glb</b> or <b>.gltf</b> file anywhere, or choose one. To remove one, pinch it and release over the bin.</div>
+        <div class="row"><button id="pick">Choose file…</button></div>
+        <label><input type="checkbox" id="dropLook" checked /> Hologram look <span class="k">off keeps original materials</span></label>
       </section>
       <section class="panel">
         <h2>Hand now</h2>

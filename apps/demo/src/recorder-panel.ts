@@ -16,14 +16,16 @@ const STYLE = `
 .rp .rec button { padding: 6px 9px; font-size: 12px; }
 .rp select { width: 72px; }
 .rp input { flex: 1; min-width: 0; font: inherit; color: var(--bone); background: var(--well); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
-.rp .tag { color: var(--warn); font-size: 10px; }
+.rp .tag { color: var(--warn); font-size: 12px; }
 .rp .status { color: var(--mute); font-size: 12px; margin: 4px 0; }
 .rp .progress { height: 2px; background: var(--line); margin-bottom: 8px; }
 .rp .progress i { display: block; height: 100%; width: 0; background: var(--warn); }
 .rp .grow { display: flex; align-items: center; gap: 8px; margin: 4px 0; cursor: pointer; }
 .rp .grow .nm { flex: 1; } .rp .grow.sel .nm { color: var(--live); }
-.rp .grow .num { color: var(--faint); font-size: 11px; }
+.rp .grow .num { color: var(--faint); font-size: 12px; }
 .rp .grow button { padding: 0 7px; }
+.rp .tools { flex-wrap: wrap; } /* three buttons do not fit across a narrow panel */
+@media (pointer: coarse) { .rp select { width: auto; } }
 `
 
 /**
@@ -40,11 +42,11 @@ export function mountRecorder(kit: AirHands, root: HTMLElement, onChange: (templ
   }
   root.classList.add('rp')
   root.innerHTML = `
-    <div class="rec"><select class="kind" aria-label="Record a pose or a motion"><option value="pose">pose</option><option value="motion">motion</option></select><input class="name" aria-label="Gesture name" placeholder="name, e.g. peace" maxlength="24" /><button class="record">Record</button></div>
+    <div class="rec"><select class="kind" aria-label="Record a pose or a motion"><option value="pose">pose</option><option value="motion">motion</option></select><input type="text" class="name" aria-label="Gesture name" placeholder="name, e.g. peace" maxlength="24" /><button class="record">Record</button></div>
     <div class="status" role="status"></div>
     <div class="progress"><i></i></div>
     <div class="list"></div>
-    <div class="rec"><button class="ghost not" title="Poses: record a pose that must NOT match the selected gesture. Motions: add one more repetition.">+ more</button><button class="ghost export">Copy JSON</button><button class="ghost import">Paste JSON</button></div>`
+    <div class="rec tools"><button class="ghost not" title="Poses: record a pose that must NOT match the selected gesture. Motions: add one more repetition.">+ more</button><button class="ghost export">Copy JSON</button><button class="ghost import">Paste JSON</button></div>`
   const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!
   const status = q('.status')
   const bar = q('.progress i')

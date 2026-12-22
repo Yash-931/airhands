@@ -17,11 +17,14 @@ import {
   Scene,
   TorusGeometry,
   TorusKnotGeometry,
+  Vector3,
   WebGLRenderer,
   type Object3D,
 } from 'three'
 
+import { aimAt, createFraming, viewportOf } from './framing'
 import { installHudToggle } from './hud-toggle'
+import { playgroundLayout, type BuiltIn } from './playground-layout'
 
 installHudToggle()
 
@@ -39,7 +42,8 @@ const renderer = new WebGLRenderer({ canvas, antialias: true })
 const quality = adaptivePixelRatio(renderer)
 const scene = new Scene()
 scene.background = new Color(0x02050a)
-scene.fog = new Fog(0x02050a, 8, 22)
+const fog = new Fog(0x02050a, 8, 22)
+scene.fog = fog
 scene.add(new AmbientLight(0xffffff, 0.6))
 const sun = new DirectionalLight(0xffffff, 2.2) // lights dropped models that keep their original materials
 sun.position.set(3, 4, 5)
@@ -58,27 +62,34 @@ interface Item {
   glow: number
   homeX: number
   homeY: number
+  homeZ: number
   /** Set for models the user dropped in: they can be removed. */
   dispose?: () => void
 }
 
 const items: Item[] = [
-  { name: 'knot', color: 0x22d3ee, x: -2.4, geometry: new TorusKnotGeometry(0.7, 0.23, 200, 28), edgeAngle: 12 },
-  { name: 'icosahedron', color: 0xe879f9, x: 0, geometry: new IcosahedronGeometry(0.95, 1), edgeAngle: 1 },
-  { name: 'torus', color: 0xfbbf24, x: 2.4, geometry: new TorusGeometry(0.75, 0.28, 24, 64), edgeAngle: 20 },
-].map(({ name, color, x, geometry, edgeAngle }) => {
-  const object = createHologram(geometry, { color, edgeAngle })
-  object.position.x = x
-  scene.add(object)
-  return { name, object, glow: 0, homeX: x, homeY: 0 }
-})
-
-const reactor = buildReactor()
-reactor.position.set(0, 1.55, 0)
-scene.add(reactor)
-items.push({ name: 'reactor', object: reactor, glow: 0, homeX: 0, homeY: 1.55 })
+  { name: 'knot', color: 0x22d3ee, geometry: new TorusKnotGeometry(0.7, 0.23, 200, 28), edgeAngle: 12 },
+  { name: 'icosahedron', color: 0xe879f9, geometry: new IcosahedronGeometry(0.95, 1), edgeAngle: 1 },
+  { name: 'torus', color: 0xfbbf24, geometry: new TorusGeometry(0.75, 0.28, 24, 64), edgeAngle: 20 },
+].map(({ name, color, geometry, edgeAngle }) => ({ name, object: createHologram(geometry, { color, edgeAngle }), glow: 0, homeX: 0, homeY: 0, homeZ: 0 }))
+items.push({ name: 'reactor', object: buildReactor(), glow: 0, homeX: 0, homeY: 0, homeZ: 0 })
+for (const item of items) scene.add(item.object)
 
 const byObject = new Map<Object3D, Item>(items.map((i) => [i.object, i]))
+
+// Keeps the objects clear of the panel and inside narrow screens (see framing.ts).
+const framing = createFraming(camera)
+let layout = playgroundLayout()
+/** Puts the four built-in objects where this window's layout wants them (dropped models stay put). */
+function arrange() {
+  for (const item of items) {
+    if (item.dispose) continue
+    ;[item.homeX, item.homeY] = layout.homes[item.name as BuiltIn]
+    item.object.position.set(item.homeX, item.homeY, 0)
+  }
+  framing.fit(layout.halfWidth, layout.halfHeight)
+}
+arrange()
 
 function resize() {
   const w = window.innerWidth
@@ -86,6 +97,9 @@ function resize() {
   renderer.setSize(w, h, false)
   camera.aspect = w / h
   camera.updateProjectionMatrix()
+  // Turning a phone (or narrowing the window) can call for the other arrangement.
+  const next = playgroundLayout()
+  if (next !== layout) (layout = next), arrange()
 }
 window.addEventListener('resize', resize)
 resize()
@@ -95,12 +109,17 @@ const goals = new Map<Object3D, number>()
 const perfEl = $('perf')
 let perfFrames = 0
 let perfSince = performance.now()
+const still = window.matchMedia('(prefers-reduced-motion: reduce)')
 renderer.setAnimationLoop(() => {
+  framing.update()
+  // The camera backs off on narrow screens: move the fog back with it, so objects do not fade.
+  fog.near = 8 + camera.position.z - 5
+  fog.far = 22 + camera.position.z - 5
   for (const item of items) {
     const goal = goals.get(item.object) ?? 0
     item.glow += (goal - item.glow) * 0.2
     glow(item.object, item.glow)
-    if (goal === 0) item.object.rotation.y += 0.004 // idle spin
+    if (goal === 0 && !still.matches) item.object.rotation.y += 0.004 // idle spin
   }
   renderer.render(scene, camera)
 
@@ -159,28 +178,27 @@ async function begin(source?: InputSource) {
     stage.stopMotion() // nothing keeps coasting through a reset
     for (const item of items) {
       stage.explodedView(item.object)?.reset()
-      item.object.position.set(item.homeX, item.homeY, 0)
+      item.object.position.set(item.homeX, item.homeY, item.homeZ)
       item.object.rotation.set(0, 0, 0)
       item.object.scale.setScalar(1)
     }
   })
 
-  // Drop a .glb/.gltf on the page: it is loaded, normalized, and becomes interactive like the rest.
+  // Drop a .glb/.gltf on the page, or choose one (phones cannot drag files): it is loaded, normalized,
+  // and becomes interactive like the rest.
   const dropEl = $('drop')
   const dropLook = $<HTMLInputElement>('dropLook')
-  window.addEventListener('dragover', (e) => e.preventDefault())
-  window.addEventListener('drop', async (e) => {
-    e.preventDefault()
-    const file = [...(e.dataTransfer?.files ?? [])].find((f) => /\.(glb|gltf)$/i.test(f.name))
-    if (!file) return
+  const addModel = async (file: File) => {
+    if (!/\.(glb|gltf)$/i.test(file.name)) return void (dropEl.textContent = `${file.name} is not a .glb or .gltf file.`)
     dropEl.textContent = `Loading ${file.name}…`
     try {
       const model = await loadModel(file, { look: dropLook.checked ? 'hologram' : 'original', color: [0x4ade80, 0xf87171, 0xa78bfa][items.length % 3] })
-      const homeX = (Math.random() - 0.5) * 3.2
-      model.object.position.set(homeX, -1.5, 0)
+      const { drop } = layout
+      const home = { x: drop.x + (Math.random() - 0.5) * drop.spread, y: drop.y, z: drop.z }
+      model.object.position.set(home.x, home.y, home.z)
       scene.add(model.object)
       stage.add(model.object, { explode: true })
-      const item: Item = { name: file.name, object: model.object, glow: 0, homeX, homeY: -1.5, dispose: model.dispose }
+      const item: Item = { name: file.name, object: model.object, glow: 0, homeX: home.x, homeY: home.y, homeZ: home.z, dispose: model.dispose }
       items.push(item)
       byObject.set(model.object, item)
       const parts = findParts(model.object).length
@@ -188,6 +206,19 @@ async function begin(source?: InputSource) {
     } catch (err) {
       dropEl.textContent = `Could not load ${file.name}: ${err instanceof Error ? err.message : String(err)}`
     }
+  }
+  window.addEventListener('dragover', (e) => e.preventDefault())
+  window.addEventListener('drop', (e) => {
+    e.preventDefault()
+    const file = [...(e.dataTransfer?.files ?? [])].find((f) => /\.(glb|gltf)$/i.test(f.name))
+    if (file) void addModel(file)
+  })
+  const fileInput = $<HTMLInputElement>('file')
+  $('pick').addEventListener('click', () => fileInput.click())
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files?.[0]
+    fileInput.value = '' // so choosing the same file again adds another copy
+    if (file) void addModel(file)
   })
 
   // Remove a dropped model: pinch it and let go over the bin.
@@ -292,24 +323,25 @@ $('startCam').addEventListener('click', () => void begin())
 $('startMock').addEventListener('click', () => {
   const source = new MockSource()
   void begin(source).then(() => {
-    // Scripted hands working through the three objects so every interaction fires without a
-    // camera. At the default camera, the objects sit near image x = 0.2 / 0.5 / 0.8.
+    // Scripted hands working through the three shapes so every interaction fires without a camera,
+    // aimed at wherever each shape's home is drawn (it depends on the layout and the framing).
     let t = 0
+    const home = new Vector3()
     setInterval(() => {
       const phase = Math.floor(t / 2500) % 5
-      const aim = [0.2, 0.5, 0.8][Math.floor(t / 12500) % 3]!
-      const base = aim - 0.435 // the synthetic hand's pinch point sits near x = 0.435
+      const target = items[Math.floor(t / 12500) % 3]!
+      const { dx, dy } = aimAt(viewportOf(camera, home.set(target.homeX, target.homeY, 0)))
       const sway = Math.sin(t / 350) * 0.04
-      if (phase === 0) source.push(makeFrame(t, makeHand('open', { dx: base })))
-      else if (phase === 1) source.push(makeFrame(t, makeHand('pinch', { dx: base + sway, dy: sway })))
-      else if (phase === 2) source.push(makeFrame(t, makeHand('fist', { dx: base - 0.02 + sway })))
+      if (phase === 0) source.push(makeFrame(t, makeHand('open', { dx, dy })))
+      else if (phase === 1) source.push(makeFrame(t, makeHand('pinch', { dx: dx + sway, dy: dy + sway })))
+      else if (phase === 2) source.push(makeFrame(t, makeHand('fist', { dx: dx - 0.02 + sway, dy })))
       else if (phase === 3) {
         const spread = 0.12 + Math.sin(t / 400) * 0.05
         source.push(
           makeFrame(
             t,
-            makeHand('pinch', { handedness: 'Left', dx: base - spread }),
-            makeHand('pinch', { handedness: 'Right', dx: base + spread }),
+            makeHand('pinch', { handedness: 'Left', dx: dx - spread, dy }),
+            makeHand('pinch', { handedness: 'Right', dx: dx + spread, dy }),
           ),
         )
       } else source.push(makeFrame(t, makeHand('point')))

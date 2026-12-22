@@ -26,8 +26,8 @@
       .grid button.done { border-color: var(--ok); color: var(--ok); }
       .grid button.fail { border-color: var(--bad); color: var(--bad); }
       .tags { display: flex; flex-wrap: wrap; gap: 6px; }
-      .tag { padding: 1px 9px; border: 1px solid var(--line); border-radius: 99px; color: var(--mute); cursor: pointer; user-select: none; }
-      .tag.on { color: #02050a; background: var(--warn); border-color: var(--warn); }
+      .tag { padding: 2px 10px; border: 1px solid var(--line); border-radius: 99px; color: var(--mute); cursor: pointer; user-select: none; }
+      .tag.on, .tag.on:hover:not(:disabled) { color: #02050a; background: var(--warn); border-color: var(--warn); }
       input[type=text] { font: inherit; color: var(--bone); background: var(--well); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; width: 100%; margin-top: 8px; }
       .run { border-top: 1px solid var(--line); padding: 8px 0; }
       .run h3 { margin: 0; font-size: 13px; } .run h3 span { float: right; }

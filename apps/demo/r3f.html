@@ -9,6 +9,8 @@
       #root { height: 100%; }
       .canvas { position: fixed; inset: 0; }
       video { position: fixed; right: 16px; bottom: 16px; width: 176px; aspect-ratio: 4 / 3; object-fit: cover; transform: scaleX(-1); border: 1px solid var(--line-2); border-radius: 6px; opacity: .6; }
+      /* Phones: top corner, clear of the controls sheet (as #cam in example.css). */
+      @media (max-width: 720px) { video { top: 16px; bottom: auto; width: 120px; } }
     </style>
   </head>
   <body>

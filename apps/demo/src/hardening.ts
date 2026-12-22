@@ -38,10 +38,19 @@ const CONDITIONS = ['dim light', 'bright light', 'backlit', 'glasses', 'far (arm
 const active = new Set<string>()
 const tagsEl = $('tags')
 for (const c of CONDITIONS) {
-  const el = document.createElement('span')
+  // A toggle button (not a span), so the keyboard reaches it and screen readers say whether it is on.
+  const el = document.createElement('button')
+  el.type = 'button'
   el.className = 'tag'
   el.textContent = c
-  el.addEventListener('click', () => (active.has(c) ? (active.delete(c), el.classList.remove('on')) : (active.add(c), el.classList.add('on'))))
+  el.setAttribute('aria-pressed', 'false')
+  el.addEventListener('click', () => {
+    const on = !active.has(c)
+    if (on) active.add(c)
+    else active.delete(c)
+    el.classList.toggle('on', on)
+    el.setAttribute('aria-pressed', String(on))
+  })
   tagsEl.append(el)
 }
 
