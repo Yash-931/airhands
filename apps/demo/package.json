@@ -12,7 +12,7 @@
     "airhands": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "three": "^0.187.0"
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.3",
