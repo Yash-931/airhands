@@ -5,10 +5,10 @@ Hand-gesture control for 3D scenes in the browser. Webcam hand tracking ([MediaP
 > **Status: early release (0.x).** The API may still change, and the default thresholds were tuned on one webcam. Feedback and bug reports are very welcome.
 
 <p align="center">
-  <a href="https://yash-931.github.io/airhands/gallery.html"><img src="https://raw.githubusercontent.com/Yash-931/airhands/main/docs/media/exploded-reactor.png" alt="A holographic reactor taken apart with hand gestures" width="720"></a>
+  <a href="https://airhands.aggarwalyash.com/gallery.html"><img src="https://raw.githubusercontent.com/Yash-931/airhands/main/docs/media/exploded-reactor.png" alt="A holographic reactor taken apart with hand gestures" width="720"></a>
 </p>
 
-<p align="center"><b><a href="https://yash-931.github.io/airhands/gallery.html">Try it live →</a></b> (works with your webcam, or a built-in synthetic hand)</p>
+<p align="center"><b><a href="https://airhands.aggarwalyash.com/gallery.html">Try it live →</a></b> (works with your webcam, or a built-in synthetic hand)</p>
 
 <!-- TODO: add a short hero GIF of a real hand here -->
 
@@ -27,7 +27,7 @@ handOverlay(kit, scene, { camera })   // glowing hand skeleton
 
 ## Try the examples
 
-**Live:** [https://yash-931.github.io/airhands/gallery.html](https://yash-931.github.io/airhands/gallery.html). Or run them locally:
+**Live:** [https://airhands.aggarwalyash.com/gallery.html](https://airhands.aggarwalyash.com/gallery.html). Or run them locally:
 
 ```sh
 pnpm install
@@ -47,8 +47,8 @@ All pages work without a camera too ("Run without camera" uses a synthetic hand)
 
 <table>
   <tr>
-    <td><a href="https://yash-931.github.io/airhands/solar-system.html"><img src="https://raw.githubusercontent.com/Yash-931/airhands/main/docs/media/solar-system.png" alt="Solar system example"></a><br><sub>Solar system: pick planets up, widen the orbits with two fists</sub></td>
-    <td><a href="https://yash-931.github.io/airhands/gesture-lab.html"><img src="https://raw.githubusercontent.com/Yash-931/airhands/main/docs/media/gesture-lab.png" alt="Gesture lab example"></a><br><sub>Gesture lab: record your own gestures and map them</sub></td>
+    <td><a href="https://airhands.aggarwalyash.com/solar-system.html"><img src="https://raw.githubusercontent.com/Yash-931/airhands/main/docs/media/solar-system.png" alt="Solar system example"></a><br><sub>Solar system: pick planets up, widen the orbits with two fists</sub></td>
+    <td><a href="https://airhands.aggarwalyash.com/gesture-lab.html"><img src="https://raw.githubusercontent.com/Yash-931/airhands/main/docs/media/gesture-lab.png" alt="Gesture lab example"></a><br><sub>Gesture lab: record your own gestures and map them</sub></td>
   </tr>
 </table>
 
