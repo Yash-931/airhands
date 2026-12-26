@@ -33,10 +33,10 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Build the examples under the repository sub-path
+      - name: Build the examples with relative paths
         run: pnpm -C apps/demo build
         env:
-          DEMO_BASE: /${{ github.event.repository.name }}/
+          DEMO_BASE: ./ # works on a custom domain and under /<repo>/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
